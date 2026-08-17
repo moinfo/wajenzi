@@ -45,7 +45,6 @@ class PurchaseOrdersRepository {
 
   Future<void> storeDelivery(
     int purchaseId, {
-    required String deliveryNoteNumber,
     required String date,
     required String condition,
     String? description,
@@ -54,7 +53,6 @@ class PurchaseOrdersRepository {
   }) =>
       _ds.storeDelivery(
         purchaseId,
-        deliveryNoteNumber: deliveryNoteNumber,
         date: date,
         condition: condition,
         description: description,

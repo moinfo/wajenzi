@@ -205,7 +205,6 @@ class _RecordDeliveryScreen extends ConsumerStatefulWidget {
 
 class _RecordDeliveryScreenState
     extends ConsumerState<_RecordDeliveryScreen> {
-  final _noteNumberCtrl = TextEditingController();
   final _descriptionCtrl = TextEditingController();
   final Map<int, TextEditingController> _qtyCtrls = {};
   DateTime _date = DateTime.now();
@@ -216,7 +215,6 @@ class _RecordDeliveryScreenState
 
   @override
   void dispose() {
-    _noteNumberCtrl.dispose();
     _descriptionCtrl.dispose();
     for (final c in _qtyCtrls.values) {
       c.dispose();
@@ -285,14 +283,6 @@ class _RecordDeliveryScreenState
                     'All items in this purchase order have been fully received.'),
               ),
             const SizedBox(height: 16),
-            TextField(
-              controller: _noteNumberCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Delivery Note Number *',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
             _DateField(
               label: 'Delivery Date',
               value: _date,
@@ -404,10 +394,6 @@ class _RecordDeliveryScreenState
   }
 
   Future<void> _submit(PurchaseOrderDetail po) async {
-    if (_noteNumberCtrl.text.trim().isEmpty) {
-      _snack('Delivery note number is required.');
-      return;
-    }
     final items = <Map<String, dynamic>>[];
     double totalQty = 0;
     for (final item in po.items) {
@@ -437,7 +423,6 @@ class _RecordDeliveryScreenState
     try {
       await ref.read(purchaseOrdersRepositoryProvider).storeDelivery(
             po.id,
-            deliveryNoteNumber: _noteNumberCtrl.text.trim(),
             date: DateFormat('yyyy-MM-dd').format(_date),
             condition: _condition,
             description: _descriptionCtrl.text.trim(),

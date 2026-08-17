@@ -3369,7 +3369,6 @@ Future<void> _showRecordDeliveryForm(
   if (!context.mounted) return;
 
   final formKey = GlobalKey<FormState>();
-  final deliveryNoteCtrl = TextEditingController();
   final dateCtrl = TextEditingController(
     text: DateFormat('yyyy-MM-dd').format(DateTime.now()),
   );
@@ -3444,18 +3443,6 @@ Future<void> _showRecordDeliveryForm(
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: deliveryNoteCtrl,
-                    decoration: InputDecoration(
-                      labelText: isSwahili
-                          ? 'Namba ya Delivery Note *'
-                          : 'Delivery Note Number *',
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Required'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
                   TextFormField(
                     controller: dateCtrl,
                     decoration: InputDecoration(
@@ -3599,8 +3586,6 @@ Future<void> _showRecordDeliveryForm(
                           await api.post(
                             '/procurement/purchases/$purchaseId/deliveries',
                             data: {
-                              'delivery_note_number': deliveryNoteCtrl.text
-                                  .trim(),
                               'date': dateCtrl.text.trim(),
                               'condition': condition,
                               'description': descriptionCtrl.text.trim(),

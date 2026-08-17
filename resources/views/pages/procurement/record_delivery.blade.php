@@ -99,18 +99,7 @@
                 </div>
                 <div class="block-content">
                     <div class="row">
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                <label for="delivery_note_number">Delivery Note Number <span class="text-danger">*</span></label>
-                                <input type="text" name="delivery_note_number" id="delivery_note_number"
-                                    class="form-control @error('delivery_note_number') is-invalid @enderror"
-                                    value="{{ old('delivery_note_number') }}" required>
-                                @error('delivery_note_number')
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
-                            </div>
-                        </div>
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <div class="form-group">
                                 <label for="date">Delivery Date <span class="text-danger">*</span></label>
                                 <input type="text" name="date" id="date"
@@ -121,7 +110,7 @@
                                 @enderror
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <div class="form-group">
                                 <label for="condition">Condition <span class="text-danger">*</span></label>
                                 <select name="condition" id="condition"

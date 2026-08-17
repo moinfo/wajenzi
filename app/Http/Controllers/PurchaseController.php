@@ -303,7 +303,6 @@ class PurchaseController extends Controller
         }
 
         $request->validate([
-            'delivery_note_number' => 'required|string|max:100',
             'date' => 'required|date',
             'condition' => 'required|in:good,damaged,partial_damage',
             'items' => 'required|array',
@@ -331,7 +330,6 @@ class PurchaseController extends Controller
                 'project_id' => $purchase->project_id,
                 'supplier_id' => $purchase->supplier_id,
                 'received_by' => auth()->id(),
-                'delivery_note_number' => $request->delivery_note_number,
                 'date' => $request->date,
                 'condition' => $request->condition,
                 'description' => $request->description,

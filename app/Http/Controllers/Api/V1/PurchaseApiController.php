@@ -258,7 +258,6 @@ class PurchaseApiController extends Controller
             }
 
             $validated = $request->validate([
-                'delivery_note_number' => 'required|string|max:100',
                 'date' => 'required|date',
                 'condition' => 'required|in:good,damaged,partial_damage',
                 'description' => 'nullable|string',
@@ -300,7 +299,6 @@ class PurchaseApiController extends Controller
                     'project_id' => $purchase->project_id,
                     'supplier_id' => $purchase->supplier_id,
                     'received_by' => $request->user()->id,
-                    'delivery_note_number' => $request->string('delivery_note_number')->toString(),
                     'date' => $request->input('date'),
                     'condition' => $request->string('condition')->toString(),
                     'description' => $request->input('description'),

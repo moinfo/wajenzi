@@ -54,6 +54,9 @@ class SupplierReceiving extends Model
             if (empty($model->receiving_number)) {
                 $model->receiving_number = self::generateReceivingNumber();
             }
+            if (empty($model->delivery_note_number)) {
+                $model->delivery_note_number = self::generateDeliveryNoteNumber();
+            }
             if (empty($model->date)) {
                 $model->date = now();
             }
@@ -74,6 +77,28 @@ class SupplierReceiving extends Model
 
         if ($lastReceiving) {
             $lastNumber = (int) substr($lastReceiving->receiving_number, -4);
+            $newNumber = $lastNumber + 1;
+        } else {
+            $newNumber = 1;
+        }
+
+        return $prefix . str_pad($newNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Generate unique delivery note number: DN-YYYY-0001
+     */
+    public static function generateDeliveryNoteNumber(): string
+    {
+        $year = date('Y');
+        $prefix = "DN-{$year}-";
+
+        $lastDelivery = self::where('delivery_note_number', 'like', "{$prefix}%")
+            ->orderBy('delivery_note_number', 'desc')
+            ->first();
+
+        if ($lastDelivery) {
+            $lastNumber = (int) substr($lastDelivery->delivery_note_number, -4);
             $newNumber = $lastNumber + 1;
         } else {
             $newNumber = 1;

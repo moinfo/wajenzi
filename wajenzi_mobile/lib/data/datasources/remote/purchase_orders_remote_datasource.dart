@@ -84,7 +84,6 @@ class PurchaseOrdersRemoteDataSource {
   /// {purchase_item_id, quantity}. Optional delivery-note scan/photo.
   Future<void> storeDelivery(
     int purchaseId, {
-    required String deliveryNoteNumber,
     required String date,
     required String condition,
     String? description,
@@ -92,7 +91,6 @@ class PurchaseOrdersRemoteDataSource {
     String? filePath,
   }) async {
     final map = <String, dynamic>{
-      'delivery_note_number': deliveryNoteNumber,
       'date': date,
       'condition': condition,
       if (description != null && description.isNotEmpty)
