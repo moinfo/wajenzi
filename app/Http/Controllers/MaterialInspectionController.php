@@ -9,6 +9,7 @@ use App\Models\SupplierReceiving;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class MaterialInspectionController extends Controller
 {
@@ -282,6 +283,65 @@ class MaterialInspectionController extends Controller
     {
         $inspection->reject($request->reason);
         $this->notify('Inspection rejected', 'Success', 'success');
+        return back();
+    }
+
+    public function destroy(MaterialInspection $inspection)
+    {
+        if (!auth()->user()->can('Delete Material Inspection')) {
+            $this->notify('You do not have permission to delete inspections.', 'Error', 'error');
+            return back();
+        }
+
+        if ($inspection->stock_updated || $inspection->isApproved()) {
+            $this->notify('Approved inspections that have already updated stock cannot be deleted.', 'Error', 'error');
+            return back();
+        }
+
+        try {
+            DB::beginTransaction();
+            $inspection->delete();
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to delete material inspection: ' . $e->getMessage());
+            $this->notify('Failed to delete inspection.', 'Error', 'error');
+            return back();
+        }
+
+        $this->notify('Inspection deleted successfully.', 'Success', 'success');
+        return back();
+    }
+
+    /**
+     * Delete a delivery (SupplierReceiving) that is still awaiting inspection.
+     *
+     * Note: this does not reverse the quantity_received it already added to the
+     * purchase's items/BOQ when the delivery was recorded — SupplierReceiving
+     * stores only aggregate quantities, not a per-item breakdown, so there is no
+     * reliable way to know how much to subtract from which item.
+     */
+    public function destroyPendingReceiving(SupplierReceiving $receiving)
+    {
+        if (!auth()->user()->can('Delete Receiving')) {
+            $this->notify('You do not have permission to delete deliveries.', 'Error', 'error');
+            return back();
+        }
+
+        if ($receiving->hasInspection()) {
+            $this->notify('This delivery already has an inspection and cannot be deleted here.', 'Error', 'error');
+            return back();
+        }
+
+        try {
+            $receiving->delete();
+        } catch (\Exception $e) {
+            Log::error('Failed to delete supplier receiving: ' . $e->getMessage());
+            $this->notify('Failed to delete delivery.', 'Error', 'error');
+            return back();
+        }
+
+        $this->notify('Delivery deleted successfully.', 'Success', 'success');
         return back();
     }
 }

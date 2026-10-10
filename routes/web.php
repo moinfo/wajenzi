@@ -885,6 +885,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/material_inspection/{inspection}/approve', [App\Http\Controllers\MaterialInspectionController::class, 'approve'])->name('material_inspection.approve');
     Route::post('/material_inspection/{inspection}/reject', [App\Http\Controllers\MaterialInspectionController::class, 'reject'])->name('material_inspection.reject');
     Route::post('/material_inspection/{id}/update_stock', [App\Http\Controllers\MaterialInspectionController::class, 'updateStock'])->name('material_inspection.update_stock');
+    Route::post('/material_inspection/{inspection}/delete', [App\Http\Controllers\MaterialInspectionController::class, 'destroy'])->name('material_inspection.delete');
+    Route::post('/material_inspection/pending_receiving/{receiving}/delete', [App\Http\Controllers\MaterialInspectionController::class, 'destroyPendingReceiving'])->name('material_inspection.delete_receiving');
 
 // Site Stock Register Routes
     Route::get('/stock_register', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'selectProject'])->name('stock_register_select');

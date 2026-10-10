@@ -46,6 +46,16 @@
                                             class="btn btn-sm btn-primary">
                                             <i class="fa fa-clipboard-check"></i> Inspect
                                         </a>
+                                        @can('Delete Receiving')
+                                            <form action="{{ route('material_inspection.delete_receiving', ['receiving' => $receiving->id]) }}"
+                                                method="POST" class="d-inline"
+                                                onsubmit="return confirm('Delete delivery {{ $receiving->receiving_number ?? $receiving->id }}? This does not reverse any quantities already recorded against the purchase order. This cannot be undone.');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-danger" title="Delete">
+                                                    <i class="fa fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        @endcan
                                     </td>
                                 </tr>
                             @endforeach
@@ -155,6 +165,18 @@
                                                 class="btn btn-sm btn-success" title="View">
                                                 <i class="fa fa-eye"></i>
                                             </a>
+                                            @can('Delete Material Inspection')
+                                                @if(!$inspection->stock_updated && !$inspection->isApproved())
+                                                    <form action="{{ route('material_inspection.delete', ['inspection' => $inspection->id]) }}"
+                                                        method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete inspection {{ $inspection->inspection_number }}? This cannot be undone.');">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-sm btn-danger" title="Delete">
+                                                            <i class="fa fa-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>
