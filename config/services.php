@@ -30,4 +30,10 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'mosms' => [
+        'base_url' => env('MOSMS_BASE_URL', 'https://mosms.co.tz/api'),
+        'token' => env('MOSMS_TOKEN'),
+        'sync_enabled' => env('MOSMS_SYNC_ENABLED', true),
+    ],
+
 ];

@@ -65,39 +65,43 @@ class MessageController extends Controller
 
         $message = $request->input('message');
         $department_id = $request->input('department_id');
-        if($department_id != 0){
-            $users = \App\Models\User::select('phone_number')->where('department_id',$department_id)->where('status','ACTIVE')->where('phone_number','!=', NULL)->get()->toArray();
-            $phone_number =  '255'.implode('","255', array_column($users, "phone_number"));
-            Utility::sendSingleMessageMultipleDestination($phone_number,$message);
-            $users_section = \App\Models\User::select('phone_number','name')->where('department_id',$department_id)->where('status','ACTIVE')->where('phone_number','!=', NULL)->get()->toArray();
-            foreach ($users_section as $index => $item) {
-                $phone_number =  '255'.$item['phone_number'];
-                $data = [
-                    'name' =>  $item['name'] ?? null,
-                    'phone' =>  $item['phone_number'] ?? null,
-                    'message' =>  $message,
-                    'created_at' =>  date('Y-m-d H:i:s'),
-                    'updated_at' =>  date('Y-m-d H:i:s'),
-                ];
-                \App\Models\Message::insert($data);
-            }
-        }else {
-            $users = \App\Models\User::select('phone_number')->where('status', 'ACTIVE')->where('phone_number', '!=', NULL)->get()->toArray();
-            $phone_number = '255' . implode('","255', array_column($users, "phone_number"));
-            Utility::sendSingleMessageMultipleDestination($phone_number, $message);
-            $users_section = \App\Models\User::select('phone_number', 'name')->where('status', 'ACTIVE')->where('phone_number', '!=', NULL)->get()->toArray();
-            foreach ($users_section as $index => $item) {
-                $phone_number = '255' . $item['phone_number'];
-                $data = [
-                    'name' => $item['name'] ?? null,
-                    'phone' => $item['phone_number'] ?? null,
-                    'message' => $message,
-                    'created_at' => date('Y-m-d H:i:s'),
-                    'updated_at' => date('Y-m-d H:i:s'),
-                ];
-                \App\Models\Message::insert($data);
+
+        $users = \App\Models\User::select('phone_number', 'name')
+            ->where('status', 'ACTIVE')
+            ->whereNotNull('phone_number')
+            ->when($department_id != 0, fn ($q) => $q->where('department_id', $department_id))
+            ->get();
+
+        $recipients = [];
+        foreach ($users as $user) {
+            $phone = \App\Services\MoSmsService::normalizePhone($user->phone_number);
+            if ($phone) {
+                $recipients[$phone] = $user;
             }
         }
+
+        if (!$recipients) {
+            return back()->with('error', 'No valid phone numbers found for the selected recipients.');
+        }
+
+        $result = app(\App\Services\MoSmsService::class)->sendBulk(
+            array_map(fn ($phone) => ['to' => $phone, 'text' => $message], array_keys($recipients))
+        );
+
+        if (!$result['ok']) {
+            return back()->with('error', 'SMS sending failed: ' . ($result['data']['message'] ?? 'gateway error'));
+        }
+
+        foreach ($recipients as $user) {
+            \App\Models\Message::insert([
+                'name' => $user->name,
+                'phone' => $user->phone_number,
+                'message' => $message,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
         return Redirect::back();
     }
 

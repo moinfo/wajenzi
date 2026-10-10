@@ -121,76 +121,30 @@ class Utility
        return round($datediff / (60 * 60 * 24));
     }
 
-    public static function sendSingleDestination($phone, $message){
-        $curl = curl_init();
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://messaging-service.co.tz/api/sms/v1/text/single',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{"from":"Moinfo", "to":"'.$phone.'",  "text": "'.$message.'", "senderID": "Moinfo"}',
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Basic d2FqZW56aTpXYWplbnppQDEyMw==',
-                'Content-Type: application/json',
-                'Accept: application/json'
-            ),
-        ));
-        $response = curl_exec($curl);
-        curl_close($curl);
-        return $response;
+    public static function sendSingleDestination($phone, $message)
+    {
+        $res = app(\App\Services\MoSmsService::class)->send((string) $phone, (string) $message);
+
+        return json_encode($res['data']);
     }
 
-    public static function sendSingleMessageMultipleDestination($phones,$message){
-        $curl = curl_init();
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://messaging-service.co.tz/api/sms/v1/text/single',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{"from":"Moinfo", "to":["'.$phones.'"],  "text": "'.$message.'", "senderID": "Moinfo"}',
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Basic d2FqZW56aTpXYWplbnppQDEyMw==',
-                'Content-Type: application/json',
-                'Accept: application/json'
-            ),
-        ));
-        $response = curl_exec($curl);
-        curl_close($curl);
-        return $response;
-    }
+    /**
+     * @param array|string $phones array of 255… numbers (a comma separated string is also accepted)
+     */
+    public static function sendSingleMessageMultipleDestination($phones, $message)
+    {
+        if (is_string($phones)) {
+            $phones = preg_split('/[",\s]+/', $phones, -1, PREG_SPLIT_NO_EMPTY);
+        }
+        $messages = array_map(fn ($p) => ['to' => $p, 'text' => (string) $message], $phones);
+        $res = app(\App\Services\MoSmsService::class)->sendBulk($messages);
 
+        return json_encode($res['data']);
+    }
 
     public static function getSmsBalance(): ?int
     {
-        return \Illuminate\Support\Facades\Cache::remember('sms_balance', 300, function () {
-            try {
-                $curl = curl_init();
-                curl_setopt_array($curl, [
-                    CURLOPT_URL => 'https://messaging-service.co.tz/api/sms/v1/balance',
-                    CURLOPT_RETURNTRANSFER => true,
-                    CURLOPT_TIMEOUT => 10,
-                    CURLOPT_HTTPHEADER => [
-                        'Authorization: Basic d2FqZW56aTpXYWplbnppQDEyMw==',
-                        'Content-Type: application/json',
-                        'Accept: application/json',
-                    ],
-                ]);
-                $response = curl_exec($curl);
-                curl_close($curl);
-                $data = json_decode($response, true);
-                return $data['sms_balance'] ?? null;
-            } catch (\Exception $e) {
-                return null;
-            }
-        });
+        return app(\App\Services\MoSmsService::class)->balance();
     }
 
     public static function userGroupsArray($id)
