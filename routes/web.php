@@ -157,6 +157,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::match(['get', 'post'], '/eSMS', [App\Http\Controllers\MessageController::class, 'index'])->name('eSMS');
     Route::match(['get', 'post'], '/bulk_sms', [App\Http\Controllers\MessageController::class, 'bulk_sms'])->name('bulk_sms');
+    Route::get('/eSMS/audience', [App\Http\Controllers\MessageController::class, 'audience'])->name('eSMS.audience');
+    Route::get('/eSMS/contacts', [App\Http\Controllers\MessageController::class, 'contacts'])->name('eSMS.contacts');
     Route::get('/eSMS/birthdays', [App\Http\Controllers\MessageController::class, 'birthdays'])->name('eSMS.birthdays');
 
 

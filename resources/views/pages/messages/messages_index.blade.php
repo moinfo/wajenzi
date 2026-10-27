@@ -43,6 +43,17 @@
                 </div>
             </div>
 
+            <a href="{{ route('eSMS.contacts') }}" class="sms-stat-card contacts" style="text-decoration:none;color:inherit;cursor:pointer;">
+                <div class="sms-stat-icon">
+                    <i class="fa fa-address-book"></i>
+                </div>
+                <div class="sms-stat-info">
+                    <span class="sms-stat-label">All Contacts</span>
+                    <span class="sms-stat-value">{{ $contactsCount !== null ? number_format($contactsCount) : '--' }}</span>
+                    <span class="sms-stat-sub">In MoSMS &middot; view list</span>
+                </div>
+            </a>
+
             <div class="sms-stat-card today">
                 <div class="sms-stat-icon">
                     <i class="fa fa-calendar-day"></i>
@@ -83,8 +94,29 @@
                 <h3><i class="fa fa-list"></i> Message History</h3>
                 <span class="sms-table-badge">{{ $thisMonthMessages }} this month</span>
             </div>
+            <form method="GET" action="{{ route('eSMS') }}" class="p-3 pb-0">
+                <div class="form-row align-items-center">
+                    <div class="col-12 col-md-7 mb-2">
+                        <input type="text" name="search" class="form-control" value="{{ $search }}"
+                               placeholder="Search by name, phone or message">
+                    </div>
+                    <div class="col-6 col-md-2 mb-2">
+                        <select name="per_page" class="form-control" onchange="this.form.submit()">
+                            @foreach([10, 20, 50, 100] as $n)
+                                <option value="{{ $n }}" {{ $perPage == $n ? 'selected' : '' }}>{{ $n }} per page</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3 mb-2">
+                        <button type="submit" class="btn btn-primary"><i class="fa fa-search"></i> Search</button>
+                        @if($search !== '')
+                            <a href="{{ route('eSMS') }}" class="btn btn-secondary">Clear</a>
+                        @endif
+                    </div>
+                </div>
+            </form>
             <div class="table-responsive">
-                <table id="js-dataTable-full" class="table table-bordered table-striped table-vcenter js-dataTable-full">
+                <table id="sms-history-table" class="table table-bordered table-striped table-vcenter">
                     <thead>
                     <tr>
                         <th class="text-center" style="width: 60px;">#</th>
@@ -98,7 +130,7 @@
                     <tbody>
                     @foreach($messages as $message)
                         <tr id="message-tr-{{$message->id}}">
-                            <td class="text-center">{{ $loop->index + 1 }}</td>
+                            <td class="text-center">{{ $messages->firstItem() + $loop->index }}</td>
                             <td class="font-w600">{{ $message->name ?? '-' }}</td>
                             <td>
                                 <span class="sms-phone-badge">
@@ -141,8 +173,17 @@
                             </td>
                         </tr>
                     @endforeach
+                    @if($messages->isEmpty())
+                        <tr><td colspan="6" class="text-center text-muted py-4">No messages found.</td></tr>
+                    @endif
                     </tbody>
                 </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center p-3 flex-wrap">
+                <small class="text-muted mb-2">
+                    Showing {{ $messages->firstItem() ?? 0 }}&ndash;{{ $messages->lastItem() ?? 0 }} of {{ number_format($messages->total()) }}
+                </small>
+                <div>{{ $messages->links() }}</div>
             </div>
         </div>
     </div>
@@ -231,7 +272,7 @@
         /* Stats Grid */
         .sms-stats-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             gap: 1.25rem;
             margin-bottom: 1.5rem;
         }
@@ -260,6 +301,7 @@
             flex-shrink: 0;
         }
         .sms-stat-card.balance .sms-stat-icon { background: linear-gradient(135deg, #1D4ED8, #2563EB); color: white; }
+        .sms-stat-card.contacts .sms-stat-icon { background: linear-gradient(135deg, #7C3AED, #8B5CF6); color: white; }
         .sms-stat-card.today .sms-stat-icon { background: linear-gradient(135deg, #16A34A, #22C55E); color: white; }
         .sms-stat-card.week .sms-stat-icon { background: linear-gradient(135deg, #D97706, #F59E0B); color: white; }
         .sms-stat-card.total .sms-stat-icon { background: linear-gradient(135deg, #334155, #475569); color: white; }

@@ -34,6 +34,8 @@ return [
         'base_url' => env('MOSMS_BASE_URL', 'https://mosms.co.tz/api'),
         'token' => env('MOSMS_TOKEN'),
         'sync_enabled' => env('MOSMS_SYNC_ENABLED', true),
+        // TZS charged per SMS segment; used for the bulk SMS cost estimate.
+        'sms_price' => (float) env('MOSMS_SMS_PRICE', 20),
     ],
 
 ];

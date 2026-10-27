@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
 use App\Listeners\ApprovalNotificationListener;
 use App\Listeners\ApprovalOutcomeListener;
+use App\Listeners\LogSuccessfulLogin;
 use App\Listeners\NotifyFinanceOnSitePaymentApproval;
 use RingleSoft\LaravelProcessApproval\Events\ApprovalNotificationEvent;
 use RingleSoft\LaravelProcessApproval\Events\ProcessSubmittedEvent;
@@ -26,6 +28,10 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         Registered::class => [
             SendEmailVerificationNotification::class,
+        ],
+
+        Login::class => [
+            LogSuccessfulLogin::class,
         ],
 
         // Original event for approval notifications
