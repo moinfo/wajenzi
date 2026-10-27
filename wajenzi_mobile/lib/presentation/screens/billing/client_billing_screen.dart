@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/theme_config.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/services/export_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../providers/client_billing_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -121,20 +122,16 @@ class _ClientBillingScreenState extends ConsumerState<ClientBillingScreen> {
 
       final file = File(filePath);
       if (await file.exists()) {
-        final uri = Uri.file(filePath);
-        final opened = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        if (!opened) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                isSwahili ? 'Imehifadhiwa: $fileName' : 'Saved: $fileName',
-              ),
+        await saveDownload(await file.readAsBytes(), fileName);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              isSwahili
+                  ? 'Upakuaji umekamilika: $fileName'
+                  : 'Download complete: $fileName',
             ),
-          );
-        }
+          ),
+        );
       }
     } catch (e) {
       messenger.showSnackBar(
@@ -958,7 +955,7 @@ class _BillingSectionState extends State<_BillingSection> {
           onTap: () => setState(() => _expanded = !_expanded),
           child: Row(
             children: [
-              Icon(widget.icon, size: 20, color: AppColors.primary),
+              Icon(widget.icon, size: 20, color: AppColors.accent(context)),
               const SizedBox(width: 8),
               Text(
                 widget.title,
@@ -979,10 +976,10 @@ class _BillingSectionState extends State<_BillingSection> {
                 ),
                 child: Text(
                   '${widget.count}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: AppColors.accent(context),
                   ),
                 ),
               ),

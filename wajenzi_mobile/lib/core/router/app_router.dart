@@ -43,6 +43,8 @@ import '../../presentation/screens/settings/deduction_settings_screen.dart';
 import '../../presentation/screens/settings/departments_screen.dart';
 import '../../presentation/screens/settings/positions_screen.dart';
 import '../../presentation/screens/settings/roles_screen.dart';
+import '../../presentation/screens/settings/role_permissions_screen.dart';
+import '../../presentation/screens/settings/role_users_screen.dart';
 import '../../presentation/screens/settings/permissions_screen.dart';
 import '../../presentation/screens/settings/suppliers_screen.dart';
 import '../../presentation/screens/settings/items_screen.dart';
@@ -130,6 +132,12 @@ import '../../presentation/screens/accounting/petty_cash_refill_requests_screen.
 import '../../presentation/screens/staff/staff_bank_details_screen.dart';
 import '../../presentation/screens/staff/adjustments_screen.dart';
 import '../../presentation/screens/staff/payroll_screen.dart';
+import '../../presentation/screens/settings/settings_hub_screen.dart';
+import '../../presentation/screens/settings/generic_crud_screen.dart';
+import '../../presentation/screens/approvals/document_approval_screen.dart';
+import '../../presentation/screens/reports/web_table_screen.dart';
+import '../../presentation/screens/procurement/project_stock_screens.dart';
+import '../../presentation/screens/staff/staff_payroll_screen.dart';
 import '../../presentation/screens/staff/payroll_administration_screen.dart';
 import '../../presentation/screens/staff/salary_slips_screen.dart';
 import '../../presentation/screens/staff/allowances_screen.dart';
@@ -242,6 +250,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Redirect to dashboard if already logged in (except for about page)
       if (isLoggedIn && (isOnLanding || isOnLogin)) {
         return '/dashboard';
+      }
+
+      // Role administration: same permission names the web uses to show
+      // these actions. The API enforces them too; this just avoids dead ends.
+      final location = state.matchedLocation;
+      final userPermissions = authSnapshot?.user?.permissions ?? const [];
+      if (isLoggedIn) {
+        if (RegExp(r'^/settings/roles/\d+/permissions$').hasMatch(location) &&
+            !userPermissions.contains('Assign Role To Permissions')) {
+          return '/dashboard';
+        }
+        if (RegExp(r'^/settings/roles/\d+/users$').hasMatch(location) &&
+            !userPermissions.contains('Assign User To Roles')) {
+          return '/dashboard';
+        }
       }
 
       return null;
@@ -1041,6 +1064,54 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SettingsScreen(),
           ),
           GoRoute(
+            path: '/document-approvals/:type/:id',
+            name: 'document-approval',
+            builder: (context, state) => DocumentApprovalScreen(
+              type: state.pathParameters['type']!,
+              id: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+          GoRoute(
+            path: '/project-stock',
+            name: 'project-stock',
+            builder: (context, state) => ProjectStockScreen(
+              projectId: state.uri.queryParameters['project_id'],
+            ),
+          ),
+          GoRoute(
+            path: '/project-stock-receipts',
+            name: 'project-stock-receipts',
+            builder: (context, state) => ProjectStockReceiptsScreen(
+              projectId: state.uri.queryParameters['project_id'],
+            ),
+          ),
+          GoRoute(
+            path: '/project-stock-receipts/new',
+            name: 'project-stock-receipt-new',
+            builder: (context, state) => StockReceiptFormScreen(
+              projectId: state.uri.queryParameters['project_id'],
+            ),
+          ),
+          GoRoute(
+            path: '/tables/:route',
+            name: 'web-table',
+            builder: (context, state) => WebTableScreen(
+              route: state.pathParameters['route']!,
+              projectId: state.uri.queryParameters['project_id'],
+            ),
+          ),
+          GoRoute(
+            path: '/settings/crud/:resource',
+            name: 'settings-crud',
+            builder: (context, state) =>
+                GenericCrudScreen(resource: state.pathParameters['resource']!),
+          ),
+          GoRoute(
+            path: '/settings-hub',
+            name: 'settings-hub',
+            builder: (context, state) => const SettingsHubScreen(),
+          ),
+          GoRoute(
             path: '/settings/process-approval-flows',
             name: 'settings-process-approval-flows',
             builder: (context, state) => const ProcessApprovalFlowsScreen(),
@@ -1074,6 +1145,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/settings/roles',
             name: 'settings-roles',
             builder: (context, state) => const RolesScreen(),
+          ),
+          GoRoute(
+            path: '/settings/roles/:roleId/permissions',
+            name: 'settings-role-permissions',
+            builder: (context, state) => RolePermissionsScreen(
+              roleId: int.parse(state.pathParameters['roleId']!),
+              roleName: state.uri.queryParameters['name'],
+            ),
+          ),
+          GoRoute(
+            path: '/settings/roles/:roleId/users',
+            name: 'settings-role-users',
+            builder: (context, state) => RoleUsersScreen(
+              roleId: int.parse(state.pathParameters['roleId']!),
+              roleName: state.uri.queryParameters['name'],
+            ),
           ),
           GoRoute(
             path: '/settings/permissions',
@@ -1216,6 +1303,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/payroll',
             name: 'payroll',
             builder: (context, state) => const PayrollScreen(),
+          ),
+          GoRoute(
+            path: '/payroll/staff',
+            name: 'staff-payroll',
+            builder: (context, state) => const StaffPayrollScreen(),
           ),
           GoRoute(
             path: '/salary-slips',
@@ -1637,7 +1729,9 @@ class MainScaffold extends ConsumerWidget {
 
     return Scaffold(
       key: scaffoldKey,
-      extendBody: true,
+      // The body stops where the bottom bar starts, so no screen is covered by it
+      // and no screen has to pad itself for it.
+      extendBody: false,
       drawer: MainDrawer(isClient: isClient),
       body: child,
       bottomNavigationBar: CurvedInternalNav(
@@ -1653,6 +1747,15 @@ final _drawerMenusProvider = FutureProvider.autoDispose<List<dynamic>>((
   ref,
 ) async {
   final api = ref.watch(apiClientProvider);
+  // Re-fetch the menu whenever the user's roles/permissions change (e.g. an
+  // admin changed them on the web and the app just refreshed the user).
+  ref.watch(
+    authStateProvider.select(
+      (s) =>
+          '${s.valueOrNull?.user?.roles?.join('|')}#'
+          '${s.valueOrNull?.user?.permissions?.join('|')}',
+    ),
+  );
   late final dynamic response;
   try {
     response = await api.get('/menus');
@@ -2556,8 +2659,27 @@ String? _mapWebRoute(String webRoute) {
     'reports_daily_attendances_report': '/attendance',
     'reports_attendances_report': '/attendance',
     'settings': '/settings',
-    'hr_settings': '/settings',
-    'system_settings': '/settings',
+    'hr_settings': '/settings-hub',
+    'project_dashboard': '/tables/project_dashboard',
+    'project_payments': '/tables/project_payments',
+    'project_team_members': '/tables/project_team_members',
+    'project_boq_templates': '/tables/project_boq_templates',
+    'project_boq_items': '/tables/project_boq_items',
+    'project_stock.index': '/project-stock',
+    'project_stock_receipts.index': '/project-stock-receipts',
+    'withholding_taxes': '/tables/withholding_taxes',
+    'adjusted_assessment_taxes': '/tables/adjusted_assessment_taxes',
+    'hr_settings_supervisors': '/settings/crud/supervisors',
+    'hr_settings_banks': '/settings/crud/banks',
+    'hr_settings_assets': '/settings/crud/assets',
+    'hr_settings_asset_properties': '/settings/crud/asset-properties',
+    'hr_settings_user_groups': '/settings/crud/user-groups',
+    'hr_settings_assign_user_groups': '/settings/crud/assign-user-groups',
+    'hr_settings_categories': '/settings/crud/statutory-categories',
+    'hr_settings_sub_categories': '/settings/crud/statutory-sub-categories',
+    'hr_settings_activity_templates': '/settings/crud/activity-templates',
+    'client_sources': '/settings/crud/client-sources',
+    'system_settings': '/settings/crud/system-settings',
     'user_settings': '/settings',
     'hr_settings_process_approval_flows': '/settings/process-approval-flows',
     'settings/process_approval_flows': '/settings/process-approval-flows',
@@ -3036,7 +3158,6 @@ String? _mapWebRoute(String webRoute) {
     'finance/imprest-management/imprest-requests': '/imprest-requests',
     'statutory_payment': '/accounting',
     'hr_settings_statutory_payment': '/accounting',
-    'client_sources': '/settings',
     'system_credit': '/accounting',
     'system_credits': '/accounting',
     'system_inventory': '/procurement',

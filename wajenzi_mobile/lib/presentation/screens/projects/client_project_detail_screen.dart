@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/theme_config.dart';
+import '../../../core/services/export_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../data/datasources/remote/client_api.dart';
 import '../../providers/client_project_detail_provider.dart';
@@ -148,26 +149,20 @@ class _ClientProjectDetailScreenState
 
       final file = File(filePath);
       if (await file.exists()) {
-        final uri = Uri.file(filePath);
-        final opened = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        if (!opened) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                _projectDetailTr(
-                  language,
-                  en: 'Saved: $fileName',
-                  sw: 'Imehifadhiwa: $fileName',
-                  fr: 'Enregistre : $fileName',
-                  ar: 'تم الحفظ: $fileName',
-                ),
+        await saveDownload(await file.readAsBytes(), fileName);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              _projectDetailTr(
+                language,
+                en: 'Download complete: $fileName',
+                sw: 'Upakuaji umekamilika: $fileName',
+                fr: 'Telechargement termine : $fileName',
+                ar: 'اكتمل التنزيل: $fileName',
               ),
             ),
-          );
-        }
+          ),
+        );
       }
     } catch (e) {
       messenger.showSnackBar(
@@ -1682,10 +1677,10 @@ class _ScheduleTab extends ConsumerWidget {
                                   ),
                                   child: Text(
                                     a.activityCode!,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
-                                      color: AppColors.primary,
+                                      color: AppColors.accent(context),
                                     ),
                                   ),
                                 ),
@@ -2011,7 +2006,7 @@ class _FinancialSectionState extends State<_FinancialSection> {
           onTap: () => setState(() => _expanded = !_expanded),
           child: Row(
             children: [
-              Icon(widget.icon, size: 20, color: AppColors.primary),
+              Icon(widget.icon, size: 20, color: AppColors.accent(context)),
               const SizedBox(width: 8),
               Text(
                 widget.title,
@@ -2032,10 +2027,10 @@ class _FinancialSectionState extends State<_FinancialSection> {
                 ),
                 child: Text(
                   '${widget.count}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: AppColors.accent(context),
                   ),
                 ),
               ),
@@ -2304,9 +2299,9 @@ class _DocumentsTab extends ConsumerWidget {
                 ),
                 trailing: d.fileUrl != null
                     ? IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.download_rounded,
-                          color: AppColors.primary,
+                          color: AppColors.accent(context),
                         ),
                         onPressed: () async {
                           final uri = Uri.parse(d.fileUrl!);

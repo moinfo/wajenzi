@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/theme_config.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/services/export_service.dart';
+import '../../../core/utils/permissions.dart';
 import '../../../data/datasources/remote/staff_dashboard_api.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -839,8 +841,8 @@ class _SectionHeader extends StatelessWidget {
             ),
             child: Text(
               badge!,
-              style: const TextStyle(
-                color: AppColors.primary,
+              style: TextStyle(
+                color: AppColors.accent(context),
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
               ),

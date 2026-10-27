@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/web_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/config/theme_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/services/export_service.dart';
 
 final _filtersProvider = StateProvider.autoDispose<Map<String, dynamic>>(
   (ref) => {},
@@ -66,15 +68,22 @@ class StaffProjectsScreen extends ConsumerWidget {
           onPressed: () => rootScaffoldKey.currentState?.openDrawer(),
         ),
         title: Text(_tr(context, en: 'Projects', sw: 'Miradi', ar: 'المشاريع')),
+        actions: [
+          ],
       ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 80),
+      floatingActionButton: canAct(context, 'projects', 'add')
+          ? Padding(
+        padding: const EdgeInsets.only(bottom: 0),
         child: FloatingActionButton(
           onPressed: () => _showProjectForm(context, ref),
           child: const Icon(Icons.add_rounded),
         ),
-      ),
-      body: RefreshIndicator(
+      )
+          : null,
+      body: Column(
+        children: [
+          ExportButtonsBar(options: webTableExportOptions('projects')),
+          Expanded(child: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(_projectsProvider);
           ref.invalidate(_statsProvider);
@@ -170,7 +179,7 @@ class StaffProjectsScreen extends ConsumerWidget {
                   );
                 }
                 return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final project = items[index];
@@ -189,6 +198,8 @@ class StaffProjectsScreen extends ConsumerWidget {
             ),
           ],
         ),
+      )),
+        ],
       ),
     );
   }
@@ -317,16 +328,20 @@ class _StatsRow extends StatelessWidget {
         Icons.monetization_on_rounded,
       ),
     ];
+    final width = MediaQuery.sizeOf(context).width;
+    final cardWidth = (width * 0.36).clamp(120.0, 170.0);
+    // Height follows the user's font scale so text never overflows.
+    final scale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
     return SizedBox(
-      height: 110,
+      height: 112 * scale,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         scrollDirection: Axis.horizontal,
         itemBuilder: (_, index) {
           final (label, value, color, icon) = cards[index];
           return Container(
-            width: 130,
-            padding: const EdgeInsets.all(14),
+            width: cardWidth,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: cs.surface,
               borderRadius: BorderRadius.circular(14),
@@ -348,17 +363,24 @@ class _StatsRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        value,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: color,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: color,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11,
                           color: cs.onSurface.withValues(alpha: 0.55),
@@ -664,7 +686,7 @@ class _ProjectCard extends StatelessWidget {
                               _tr(context, en: 'View', sw: 'Tazama', ar: 'عرض'),
                             ),
                           ),
-                          PopupMenuItem(
+                          if (canAct(context, 'projects', 'edit')) PopupMenuItem(
                             value: 'edit',
                             child: Text(
                               _tr(
@@ -675,7 +697,7 @@ class _ProjectCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          PopupMenuItem(
+                          if (canAct(context, 'projects', 'delete')) PopupMenuItem(
                             value: 'delete',
                             child: Text(
                               _tr(context, en: 'Delete', sw: 'Futa', ar: 'حذف'),
