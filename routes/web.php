@@ -1074,6 +1074,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/dashboard', [App\Http\Controllers\LaborDashboardController::class, 'index'])->name('dashboard');
         Route::get('/training-guide', [App\Http\Controllers\LaborDashboardController::class, 'trainingGuide'])->name('training-guide');
 
+        // Labor Settings — artisans and artisan types
+        Route::get('/settings', [App\Http\Controllers\LaborSettingController::class, 'index'])->name('settings');
+        Route::post('/settings/artisans/{id?}', [App\Http\Controllers\LaborSettingController::class, 'storeArtisan'])->name('settings.artisans.store');
+        Route::post('/settings/types/{id?}', [App\Http\Controllers\LaborSettingController::class, 'storeType'])->name('settings.types.store');
+        Route::post('/settings/types/{id}/delete', [App\Http\Controllers\LaborSettingController::class, 'destroyType'])->name('settings.types.delete');
+
+        // Artisan quotes on an approved request
+        Route::post('/requests/{id}/quotes', [App\Http\Controllers\LaborQuoteController::class, 'store'])->name('requests.quotes.store');
+        Route::post('/requests/{id}/quotes/send', [App\Http\Controllers\LaborQuoteController::class, 'send'])->name('requests.quotes.send');
+        Route::post('/requests/{id}/quotes/decide', [App\Http\Controllers\LaborQuoteController::class, 'decide'])->name('requests.quotes.decide');
+        Route::post('/requests/{id}/quotes/{quoteId}/delete', [App\Http\Controllers\LaborQuoteController::class, 'destroy'])->name('requests.quotes.delete');
+
         // Labor Requests
         Route::match(['get', 'post'], '/requests', [App\Http\Controllers\LaborRequestController::class, 'index'])->name('requests.index');
         Route::get('/requests/create', [App\Http\Controllers\LaborRequestController::class, 'create'])->name('requests.create');

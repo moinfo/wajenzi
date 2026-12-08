@@ -100,6 +100,7 @@
                         </div>
                     </div>
                     <div class="block-content">
+                        <div class="mb-3">@include('labor.payments._progress')</div>
                         <div class="table-responsive">
                             <table class="table table-bordered">
                                 <thead>

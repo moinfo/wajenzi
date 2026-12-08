@@ -110,6 +110,9 @@
                                         <span class="badge badge-{{ $request->status_badge_class }}">
                                             {{ ucfirst($request->status) }}
                                         </span>
+                                        @if($request->stage_label)
+                                            <br><small class="text-muted">{{ $request->stage_label }}</small>
+                                        @endif
                                         @if(!$request->isDraft())
                                             <br>
                                             <x-ringlesoft-approval-status-summary :model="$request" />

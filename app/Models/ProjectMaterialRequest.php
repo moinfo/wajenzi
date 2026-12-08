@@ -25,6 +25,7 @@ class ProjectMaterialRequest extends Model implements ApprovableModel
     protected $fillable = [
         'request_number',
         'project_id',
+        'site_id',
         'requester_id',
         'approved_by',
         'status',
@@ -126,6 +127,11 @@ class ProjectMaterialRequest extends Model implements ApprovableModel
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
     }
 
     public function requester(): BelongsTo

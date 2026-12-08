@@ -34,6 +34,10 @@ class ApprovalOutcomeListener implements ShouldQueue
         if (!$approvable) {
             return;
         }
+        if ($approvable instanceof \App\Models\LaborRequest) {
+            // Its own status column would otherwise stay "pending"
+            $approvable->update(['status' => 'rejected', 'rejection_reason' => $event->approval->comment]);
+        }
         $this->notifyCreator($approvable, 'rejected', $event->approval->comment ?? null);
     }
 

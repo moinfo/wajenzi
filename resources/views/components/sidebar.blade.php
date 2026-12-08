@@ -252,6 +252,12 @@
                 backdrop-filter: blur(10px);
             }
         </style>
+        <!-- Menu Search -->
+        <div class="menu-search">
+            <i class="fa fa-search"></i>
+            <input type="search" id="menu-search-input" placeholder="Search menu..." aria-label="Search menu" autocomplete="off">
+        </div>
+
         <!-- Navigation Menu -->
         <div class="sidebar-menu">
             <div class="menu-header">MENU</div>
@@ -311,6 +317,7 @@
                     @endif
                 @endforeach
             </ul>
+            <div id="menu-search-empty" class="menu-search-empty" hidden>No menu found</div>
         </div>
 
         <!-- Sidebar Footer -->
@@ -741,3 +748,111 @@
         background: var(--wajenzi-gray-400);
     }
 </style>
+
+<style>
+    .menu-search {
+        position: relative;
+        flex-shrink: 0;
+        margin-bottom: 1rem;
+    }
+
+    .menu-search i {
+        position: absolute;
+        left: 0.875rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--wajenzi-gray-600);
+        pointer-events: none;
+    }
+
+    .menu-search input {
+        width: 100%;
+        padding: 0.625rem 0.75rem 0.625rem 2.5rem;
+        border: 1px solid #CBD5E1;
+        border-radius: 12px;
+        font-size: 0.875rem;
+        background: white;
+        color: var(--wajenzi-gray-800);
+    }
+
+    .menu-search input:focus {
+        outline: none;
+        border-color: var(--wajenzi-blue-primary);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .menu-search-empty {
+        padding: 0 1rem;
+        font-size: 0.8125rem;
+        color: var(--wajenzi-gray-600);
+    }
+
+    .wajenzi-sidebar .menu-search-hidden {
+        display: none !important;
+    }
+
+    /* Open matching submenus while searching, without touching their normal open/closed state */
+    .wajenzi-sidebar .nav-treeview.search-open {
+        display: block !important;
+        max-height: none !important;
+        opacity: 1 !important;
+        padding: 0.5rem 0 !important;
+        margin-top: 0.5rem !important;
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var input = document.getElementById('menu-search-input');
+        var empty = document.getElementById('menu-search-empty');
+        var items = document.querySelectorAll('#sidebar .nav-list > .nav-item');
+
+        function matches(link, term) {
+            return link.querySelector('span').textContent.toLowerCase().indexOf(term) !== -1;
+        }
+
+        function search() {
+            var term = input.value.trim().toLowerCase();
+            var found = 0;
+
+            items.forEach(function (item) {
+                var parentMatches = matches(item.querySelector(':scope > .nav-link'), term);
+                var childMatches = false;
+
+                item.querySelectorAll('.submenu-item').forEach(function (child) {
+                    var match = matches(child.querySelector('.nav-link'), term);
+                    childMatches = childMatches || match;
+                    // A matching parent keeps all of its sub menus visible
+                    child.classList.toggle('menu-search-hidden', !match && !parentMatches);
+                });
+
+                var visible = parentMatches || childMatches;
+                item.classList.toggle('menu-search-hidden', !visible);
+                if (visible) found++;
+
+                var tree = item.querySelector('.nav-treeview');
+                if (tree) tree.classList.toggle('search-open', term !== '' && visible);
+            });
+
+            empty.hidden = found > 0;
+        }
+
+        input.addEventListener('input', search);
+
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                input.value = '';
+                search();
+            }
+
+            // Enter opens the first matching page
+            if (e.key === 'Enter' && input.value.trim()) {
+                var term = input.value.trim().toLowerCase();
+                var links = Array.from(document.querySelectorAll('#sidebar .nav-list a.nav-link:not(.parent-link)'))
+                    .filter(function (link) { return !link.closest('.menu-search-hidden'); });
+                var target = links.find(function (link) { return matches(link, term); }) || links[0];
+                if (target) window.location.href = target.href;
+            }
+        });
+    });
+</script>

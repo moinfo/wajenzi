@@ -8,6 +8,7 @@ use App\Models\LaborRequest;
 use App\Models\Project;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Rules\PaymentPhasesTotal;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,10 +69,10 @@ class LaborContractController extends Controller
 
         // Default payment phases structure
         $defaultPhases = [
-            ['phase_number' => 1, 'phase_name' => 'Mobilization', 'percentage' => 20, 'milestone_description' => 'Contract signed and work commenced'],
-            ['phase_number' => 2, 'phase_name' => 'Progress', 'percentage' => 30, 'milestone_description' => '50% work completed'],
-            ['phase_number' => 3, 'phase_name' => 'Substantial', 'percentage' => 30, 'milestone_description' => '90% work completed'],
-            ['phase_number' => 4, 'phase_name' => 'Final', 'percentage' => 20, 'milestone_description' => 'Final inspection approved'],
+            ['phase_number' => 1, 'phase_name' => 'Maandalizi', 'percentage' => 20, 'milestone_description' => 'Mkataba umesainiwa na kazi imeanza'],
+            ['phase_number' => 2, 'phase_name' => 'Maendeleo', 'percentage' => 30, 'milestone_description' => 'Kazi imefikia 50%'],
+            ['phase_number' => 3, 'phase_name' => 'Karibu Kukamilika', 'percentage' => 30, 'milestone_description' => 'Kazi imefikia 90%'],
+            ['phase_number' => 4, 'phase_name' => 'Mwisho', 'percentage' => 20, 'milestone_description' => 'Ukaguzi wa mwisho umeidhinishwa'],
         ];
 
         return view('labor.contracts.create')->with([
@@ -95,7 +96,8 @@ class LaborContractController extends Controller
             'start_date' => 'required|date',
             'end_date' => 'required|date|after:start_date',
             'scope_of_work' => 'required|string',
-            'total_amount' => 'required|numeric|min:0'
+            'total_amount' => 'required|numeric|min:0',
+            'phases' => ['nullable', 'array', new PaymentPhasesTotal],
         ]);
 
         $laborRequest = LaborRequest::findOrFail($request->labor_request_id);
@@ -206,7 +208,8 @@ class LaborContractController extends Controller
         $request->validate([
             'start_date' => 'required|date',
             'end_date' => 'required|date|after:start_date',
-            'scope_of_work' => 'required|string'
+            'scope_of_work' => 'required|string',
+            'phases' => ['nullable', 'array', new PaymentPhasesTotal],
         ]);
 
         try {

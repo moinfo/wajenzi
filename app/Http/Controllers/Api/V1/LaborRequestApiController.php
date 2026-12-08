@@ -312,16 +312,7 @@ class LaborRequestApiController extends Controller
                 ], 400);
             }
 
-            if (!$laborRequest->artisan_id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Please assign an artisan before submitting for approval',
-                ], 400);
-            }
-
-            $laborRequest->status = 'pending';
-            $laborRequest->save();
-            $laborRequest->submit();
+            $laborRequest->sendForApproval();
 
             $laborRequest->load(['project', 'artisan', 'requester', 'constructionPhase']);
 
@@ -603,7 +594,7 @@ class LaborRequestApiController extends Controller
             'artisan_assessment' => $request->artisan_assessment,
             'rejection_reason' => $request->rejection_reason,
             'can_edit' => $request->isDraft(),
-            'can_submit' => $request->isDraft() && $request->artisan_id,
+            'can_submit' => $request->isDraft(),
             'can_approve' => $request->isPending(),
             'can_create_contract' => $request->canCreateContract(),
             'has_contract' => $request->contract && $request->contract->exists,

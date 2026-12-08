@@ -138,6 +138,9 @@
                                         <a href="{{ route('labor.contracts.show', $phase->labor_contract_id) }}">
                                             {{ $phase->contract?->contract_number }}
                                         </a>
+                                        @if($phase->contract)
+                                            @include('labor.payments._progress', ['contract' => $phase->contract])
+                                        @endif
                                     </td>
                                     <td>{{ Str::limit($phase->contract?->project?->project_name, 20) }}</td>
                                     <td>{{ $phase->contract?->artisan?->name }}</td>

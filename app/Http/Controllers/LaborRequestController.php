@@ -6,12 +6,11 @@ use App\Classes\Utility;
 use App\Models\Approval;
 use App\Models\LaborRequest;
 use App\Models\Project;
-use App\Models\ProjectBoq;
-use App\Models\ProjectBoqSection;
 use App\Models\Supplier;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class LaborRequestController extends Controller
 {
@@ -69,16 +68,10 @@ class LaborRequestController extends Controller
     {
         $projects = Project::orderBy('project_name')->get();
         $artisans = Supplier::artisans()->orderBy('name')->get();
-        $constructionPhases = [];
-
-        if ($request->has('project_id')) {
-            $constructionPhases = ProjectBoqSection::whereIn('boq_id', ProjectBoq::where('project_id', $request->project_id)->pluck('id'))->whereNull('parent_id')->orderBy('name')->get();
-        }
 
         return view('labor.requests.create')->with([
             'projects' => $projects,
             'artisans' => $artisans,
-            'constructionPhases' => $constructionPhases,
             'selectedProject' => $request->project_id
         ]);
     }
@@ -95,6 +88,8 @@ class LaborRequestController extends Controller
 
         $request->validate([
             'project_id' => 'required|exists:projects,id',
+            'phase_area' => ['required', Rule::in(LaborRequest::PHASE_AREAS)],
+            'phase_specification' => 'nullable|string|max:255',
             'work_description' => 'required|string|min:10',
             'proposed_amount' => 'required|numeric|min:0'
         ]);
@@ -114,8 +109,8 @@ class LaborRequestController extends Controller
 
             $laborRequest = LaborRequest::create([
                 'project_id' => $request->project_id,
-                'construction_phase_id' => $request->construction_phase_id,
-                'artisan_id' => $request->artisan_id,
+                'phase_area' => $request->phase_area,
+                'phase_specification' => $request->phase_specification,
                 'work_description' => $request->work_description,
                 'work_location' => $request->work_location,
                 'estimated_duration_days' => $request->estimated_duration_days,
@@ -131,9 +126,14 @@ class LaborRequestController extends Controller
                 'status' => 'draft'
             ]);
 
+            $send = $request->input('action') === 'send';
+            if ($send) {
+                $laborRequest->fresh()->sendForApproval();
+            }
+
             DB::commit();
 
-            $this->notify('Labor request created: ' . $laborRequest->request_number, 'Success', 'success');
+            $this->notify('Labor request ' . ($send ? 'sent' : 'saved as draft') . ': ' . $laborRequest->request_number, 'Success', 'success');
             return redirect()->route('labor.requests.index');
 
         } catch (\Exception $e) {
@@ -152,8 +152,12 @@ class LaborRequestController extends Controller
             'artisan',
             'requester',
             'approver',
+            'approvals.user',
             'constructionPhase',
-            'contract.paymentPhases'
+            'contract.paymentPhases',
+            'quotes.artisan',
+            'selectionSender',
+            'selectionDecider'
         ])->findOrFail($id);
 
         return view('labor.requests.show')->with([
@@ -174,13 +178,11 @@ class LaborRequestController extends Controller
 
         $projects = Project::orderBy('project_name')->get();
         $artisans = Supplier::artisans()->orderBy('name')->get();
-        $constructionPhases = ProjectBoqSection::whereIn('boq_id', ProjectBoq::where('project_id', $laborRequest->project_id)->pluck('id'))->whereNull('parent_id')->orderBy('name')->get();
 
         return view('labor.requests.edit')->with([
             'request' => $laborRequest,
             'projects' => $projects,
-            'artisans' => $artisans,
-            'constructionPhases' => $constructionPhases
+            'artisans' => $artisans
         ]);
     }
 
@@ -196,6 +198,8 @@ class LaborRequestController extends Controller
         }
 
         $request->validate([
+            'phase_area' => ['required', Rule::in(LaborRequest::PHASE_AREAS)],
+            'phase_specification' => 'nullable|string|max:255',
             'work_description' => 'required|string|min:10',
             'proposed_amount' => 'required|numeric|min:0'
         ]);
@@ -212,8 +216,8 @@ class LaborRequestController extends Controller
             }
 
             $laborRequest->update([
-                'construction_phase_id' => $request->construction_phase_id,
-                'artisan_id' => $request->artisan_id,
+                'phase_area' => $request->phase_area,
+                'phase_specification' => $request->phase_specification,
                 'work_description' => $request->work_description,
                 'work_location' => $request->work_location,
                 'estimated_duration_days' => $request->estimated_duration_days,
@@ -246,14 +250,8 @@ class LaborRequestController extends Controller
             return back()->with('error', 'Only draft requests can be submitted for approval');
         }
 
-        if (!$laborRequest->artisan_id) {
-            return back()->with('error', 'Please assign an artisan before submitting for approval');
-        }
-
         try {
-            $laborRequest->status = 'pending';
-            $laborRequest->save();
-            $laborRequest->submit();
+            $laborRequest->sendForApproval();
 
             $this->notify('Labor request submitted for approval', 'Success', 'success');
             return back();
@@ -282,8 +280,9 @@ class LaborRequestController extends Controller
             'Project' => $laborRequest->project?->project_name,
             'Artisan' => $laborRequest->artisan?->name,
             'Trade Skill' => $laborRequest->artisan?->trade_skill,
-            'Work Location' => $laborRequest->work_location,
-            'Construction Phase' => $laborRequest->constructionPhase?->name,
+            'Site Location' => $laborRequest->work_location,
+            'Phase Area' => $laborRequest->phase_label,
+            'Phase Specification' => $laborRequest->phase_specification,
             'Duration (Days)' => $laborRequest->estimated_duration_days,
             'Start Date' => $laborRequest->start_date?->format('Y-m-d'),
             'End Date' => $laborRequest->end_date?->format('Y-m-d'),

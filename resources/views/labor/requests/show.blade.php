@@ -40,11 +40,15 @@
                         </div>
                     </div>
                     <div class="block-content">
+                        @if($request->stage_label)
+                            <div class="alert alert-info py-2"><i class="fa fa-info-circle"></i> {{ $request->stage_label }}</div>
+                        @endif
                         <div class="row">
                             <div class="col-md-6">
                                 <p><strong>Project:</strong> {{ $request->project?->project_name }}</p>
-                                <p><strong>Construction Phase:</strong> {{ $request->constructionPhase?->name ?? 'N/A' }}</p>
-                                <p><strong>Work Location:</strong> {{ $request->work_location ?? 'N/A' }}</p>
+                                <p><strong>Phase Area:</strong> {{ $request->phase_label ?? 'N/A' }}</p>
+                                <p><strong>Phase Specification:</strong> {{ $request->phase_specification ?? 'N/A' }}</p>
+                                <p><strong>Site Location:</strong> {{ $request->work_location ?? 'N/A' }}</p>
                                 <p><strong>Requested By:</strong> {{ $request->requester?->name }}</p>
                                 <p><strong>Date Requested:</strong> {{ $request->created_at?->format('Y-m-d H:i') }}</p>
                             </div>
@@ -172,6 +176,43 @@
                         </div>
                     </div>
                 @endif
+            </div>
+        </div>
+
+        @if($errors->any())
+            <div class="alert alert-danger">
+                @foreach($errors->all() as $error)
+                    <div>{{ $error }}</div>
+                @endforeach
+            </div>
+        @endif
+
+        @if($request->selection_status !== 'not_required' && ($request->isApproved() || $request->isContracted()))
+            @include('labor.requests._quotes')
+        @endif
+
+        @php $comments = $request->approvals->filter(fn($approval) => filled($approval->comment))->sortBy('created_at'); @endphp
+        <div class="block">
+            <div class="block-header block-header-default">
+                <h3 class="block-title"><i class="fa fa-comments"></i> Comments</h3>
+            </div>
+            <div class="block-content">
+                @if(filled($request->selection_comment))
+                    <div class="mb-3">
+                        <strong>{{ $request->selectionDecider?->name }}</strong>
+                        <small class="text-muted">Artisan selection &middot; {{ $request->selection_decided_at?->format('Y-m-d H:i') }}</small>
+                        <p class="bg-light p-2 rounded mb-0">{{ $request->selection_comment }}</p>
+                    </div>
+                @endif
+                @forelse($comments as $approval)
+                    <div class="mb-3">
+                        <strong>{{ $approval->user?->name ?? $approval->approver_name }}</strong>
+                        <small class="text-muted">{{ $approval->approval_action }} &middot; {{ $approval->created_at?->format('Y-m-d H:i') }}</small>
+                        <p class="bg-light p-2 rounded mb-0">{{ $approval->comment }}</p>
+                    </div>
+                @empty
+                    @if(blank($request->selection_comment))<p class="text-muted">No comments yet</p>@endif
+                @endforelse
             </div>
         </div>
 

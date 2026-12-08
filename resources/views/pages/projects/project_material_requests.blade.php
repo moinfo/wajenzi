@@ -35,8 +35,23 @@
                                                                 $projectLabel = $project->project_name ?: ('Project #' . $project->id);
                                                                 $clientLabel  = $project->client?->full_name;
                                                             @endphp
-                                                            <option value="{{ $project->id }}">
+                                                            <option value="{{ $project->id }}" @selected(request('project_id') == $project->id)>
                                                                 {{ $projectLabel }}@if($clientLabel && trim($clientLabel) !== trim($projectLabel)) — {{ $clientLabel }}@endif
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="class col-md-3">
+                                                <div class="input-group mb-3">
+                                                    <div class="input-group-prepend">
+                                                        <span class="input-group-text">Site</span>
+                                                    </div>
+                                                    <select name="site_id" id="input-site" class="form-control">
+                                                        <option value="">All Sites</option>
+                                                        @foreach ($sites as $site)
+                                                            <option value="{{ $site->id }}" data-project="{{ $site->project_id }}" @selected(request('site_id') == $site->id)>
+                                                                {{ $site->name }}
                                                             </option>
                                                         @endforeach
                                                     </select>
@@ -49,10 +64,10 @@
                                                     </div>
                                                     <select name="status" id="input-status" class="form-control">
                                                         <option value="">All Statuses</option>
-                                                        <option value="pending">Pending</option>
-                                                        <option value="APPROVED">Approved</option>
-                                                        <option value="rejected">Rejected</option>
-                                                        <option value="completed">Completed</option>
+                                                        <option value="pending" @selected(request('status') === 'pending')>Pending</option>
+                                                        <option value="APPROVED" @selected(request('status') === 'APPROVED')>Approved</option>
+                                                        <option value="rejected" @selected(request('status') === 'rejected')>Rejected</option>
+                                                        <option value="completed" @selected(request('status') === 'completed')>Completed</option>
                                                     </select>
                                                 </div>
                                             </div>
@@ -91,7 +106,12 @@
                                                 {{ $request->request_number }}
                                             </a>
                                         </td>
-                                        <td>{{ $request->project->name ?? '-' }}</td>
+                                        <td>
+                                            {{ $request->project->name ?? '-' }}
+                                            @if($request->site)
+                                                <div style="font-size: 11px; color: #666;">{{ $request->site->name }}</div>
+                                            @endif
+                                        </td>
                                         <td>
                                             @if($request->items->count() > 0)
                                                 <span class="badge badge-primary" style="font-size: 0.85em;">{{ $request->items->count() }} item(s)</span>
@@ -167,4 +187,24 @@
             </div>
         </div>
     </div>
+
+    <script>
+        // Show only the sites of the selected project
+        document.addEventListener('DOMContentLoaded', function () {
+            var project = document.getElementById('input-project');
+            var site = document.getElementById('input-site');
+            var options = Array.from(site.options).slice(1);
+
+            function filterSites() {
+                options.forEach(function (option) {
+                    var show = !project.value || option.dataset.project === project.value;
+                    option.hidden = option.disabled = !show;
+                    if (!show && option.selected) site.value = '';
+                });
+            }
+
+            project.addEventListener('change', filterSites);
+            filterSites();
+        });
+    </script>
 @endsection

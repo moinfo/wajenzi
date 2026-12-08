@@ -21,6 +21,14 @@
                     <div class="block-content">
                         <form action="{{ route('labor.contracts.store') }}" method="POST">
                             @csrf
+
+                            @if($errors->any())
+                                <div class="alert alert-danger">
+                                    @foreach($errors->all() as $error)
+                                        <div>{{ $error }}</div>
+                                    @endforeach
+                                </div>
+                            @endif
                             <input type="hidden" name="labor_request_id" value="{{ $request->id }}">
 
                             <div class="row">
@@ -150,7 +158,7 @@
                     </div>
                     <div class="block-content">
                         <p><strong>Request #:</strong> {{ $request->request_number }}</p>
-                        <p><strong>Work Location:</strong> {{ $request->work_location ?? 'N/A' }}</p>
+                        <p><strong>Site Location:</strong> {{ $request->work_location ?? 'N/A' }}</p>
                         <p><strong>Duration:</strong> {{ $request->estimated_duration_days }} days</p>
                         <p><strong>Materials Included:</strong> {{ $request->materials_included ? 'Yes' : 'No' }}</p>
 

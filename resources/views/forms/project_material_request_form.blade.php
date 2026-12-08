@@ -10,6 +10,18 @@
         <div class="row">
             <div class="col-sm-6">
                 <div class="form-group">
+                    <label class="control-label">Site</label>
+                    <select name="site_id" id="input-site-mr" class="form-control">
+                        <option value="">Search Site</option>
+                        @foreach ($sites ?? [] as $site)
+                            <option value="{{ $site->id }}" data-project="{{ $site->project_id }}">{{ $site->name }}</option>
+                        @endforeach
+                    </select>
+                    <small class="text-muted" id="site-hint-mr"></small>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="form-group">
                     <label class="control-label required">Project</label>
                     <select name="project_id" id="input-project-mr" class="form-control select2" required>
                         <option value="">Select Project</option>
@@ -25,6 +37,9 @@
                     </select>
                 </div>
             </div>
+        </div>
+
+        <div class="row">
             <div class="col-sm-6">
                 <div class="form-group">
                     <label class="control-label required">Required Date</label>
@@ -32,9 +47,6 @@
                         value="{{ old('required_date', date('Y-m-d', strtotime('+7 days'))) }}">
                 </div>
             </div>
-        </div>
-
-        <div class="row">
             <div class="col-sm-6">
                 <div class="form-group">
                     <label class="control-label required">Priority</label>
@@ -46,7 +58,10 @@
                     </select>
                 </div>
             </div>
-            <div class="col-sm-6">
+        </div>
+
+        <div class="row">
+            <div class="col-sm-12">
                 <div class="form-group">
                     <label class="control-label">Purpose / Justification</label>
                     <input type="text" class="form-control" name="purpose" placeholder="Brief reason for this request">
@@ -259,7 +274,6 @@
             $sel.select2('destroy');
             $sel.html(options);
             initSelect2($sel[0]);
-            bindRowEvents($row[0]);
             $row.find('.qty-input').val('').removeAttr('max');
             $row.find('.unit-input').val('');
             $row.find('.avail-text').text('');
@@ -278,6 +292,44 @@
 
     initSelect2($firstSel[0]);
     bindRowEvents($firstRow[0]);
+
+    // ── Site ↔ Project ─────────────────────────────────────────────────────
+    var $site = $('#input-site-mr');
+
+    function siteProjectId() {
+        return String($site.find('option:selected').data('project') || '');
+    }
+
+    $site.select2({
+        theme: 'bootstrap',
+        placeholder: 'Search Site',
+        width: '100%',
+        allowClear: true,
+        dropdownParent: $('#ajax-loader-modal')
+    });
+
+    // Picking a site fills in its project
+    $site.on('change', function () {
+        var projectId = siteProjectId();
+        $('#site-hint-mr').text('');
+        if (projectId && projectId !== String(getSelectedProjectId())) {
+            $('#input-project-mr').val(projectId).trigger('change');
+        }
+    });
+
+    // Picking a project drops another project's site and fills in its only site
+    function syncSite() {
+        var projectId = String(getSelectedProjectId() || '');
+        var $matching = $site.find('option[data-project="' + projectId + '"]');
+
+        if (!projectId || siteProjectId() !== projectId) {
+            $site.val($matching.length === 1 ? $matching.val() : '').trigger('change.select2');
+        }
+        $('#site-hint-mr').text(projectId && !$matching.length ? 'This project has no site' : '');
+    }
+
+    syncSite();
+    $('#input-project-mr').on('change', syncSite);
 
     // ── Project change → reload all rows ──────────────────────────────────
     $('#input-project-mr').on('change', function () {

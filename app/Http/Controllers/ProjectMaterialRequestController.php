@@ -6,9 +6,11 @@ use App\Models\Project;
 use App\Models\ProjectBoqItem;
 use App\Models\ProjectMaterialRequest;
 use App\Models\ProjectMaterialRequestItem;
+use App\Models\Site;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProjectMaterialRequestController extends Controller
 {
@@ -25,12 +27,21 @@ class ProjectMaterialRequestController extends Controller
             return back();
         }
 
-        $requests = ProjectMaterialRequest::with(['project', 'items.boqItem', 'requester', 'approvalStatus'])->get();
+        $requests = ProjectMaterialRequest::with(['project', 'site', 'items.boqItem', 'requester', 'approvalStatus'])
+            ->when($request->input('project_id'), fn ($q, $projectId) => $q->where('project_id', $projectId))
+            // Requests saved without a site still match through the site's project
+            ->when($request->input('site_id'), fn ($q, $siteId) => $q->where(fn ($match) => $match
+                ->where('site_id', $siteId)
+                ->orWhere(fn ($noSite) => $noSite->whereNull('site_id')->whereIn('project_id',
+                    Site::where('id', $siteId)->whereNotNull('project_id')->select('project_id')))))
+            ->when($request->input('status'), fn ($q, $status) => $q->where('status', $status))
+            ->get();
         $projects = Project::with('client')->get();
 
         $data = [
             'requests' => $requests,
             'projects' => $projects,
+            'sites' => Site::whereNotNull('project_id')->orderBy('name')->get(['id', 'name', 'project_id']),
         ];
         return view('pages.projects.project_material_requests')->with($data);
     }
@@ -38,11 +49,12 @@ class ProjectMaterialRequestController extends Controller
     public function request($id, $document_type_id){
         $this->approvalService->markNotificationAsRead($id, $document_type_id, 'project_material_request');
 
-        $materialRequest = ProjectMaterialRequest::with(['project', 'items.boqItem', 'requester', 'approver', 'quotations'])->where('id', $id)->first();
+        $materialRequest = ProjectMaterialRequest::with(['project', 'site', 'items.boqItem', 'requester', 'approver', 'quotations'])->where('id', $id)->first();
 
         $details = [
             'Request Number' => $materialRequest->request_number,
             'Project' => $materialRequest->project->name ?? 'N/A',
+            'Site' => $materialRequest->site->name ?? 'N/A',
             'Items' => $materialRequest->items->count() . ' item(s)',
             'Priority' => ucfirst($materialRequest->priority ?? 'medium'),
             'Required Date' => $materialRequest->required_date ? \Carbon\Carbon::parse($materialRequest->required_date)->format('d M Y') : 'N/A',
@@ -66,6 +78,7 @@ class ProjectMaterialRequestController extends Controller
     public function storeBulk(Request $request) {
         $request->validate([
             'project_id' => 'required|exists:projects,id',
+            'site_id' => ['nullable', Rule::exists('sites', 'id')->where('project_id', $request->project_id)],
             'items' => 'required|array|min:1',
             'items.*.boq_item_id' => 'nullable|exists:project_boq_items,id',
             'items.*.description' => 'nullable|string|max:255',
@@ -117,6 +130,7 @@ class ProjectMaterialRequestController extends Controller
         DB::transaction(function () use ($request) {
             $materialRequest = ProjectMaterialRequest::create([
                 'project_id' => $request->project_id,
+                'site_id' => $request->site_id,
                 'requester_id' => auth()->id(),
                 'status' => 'pending',
                 'required_date' => $request->required_date,

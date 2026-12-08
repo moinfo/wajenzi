@@ -41,6 +41,11 @@
                                 </div>
                             </div>
 
+                            <div class="mb-3">
+                                @include('labor.payments._progress', ['contract' => $phase->contract])
+                                <br><small class="text-muted">After this payment: {{ round($phase->contract->payment_progress + $phase->percentage, 1) + 0 }}% paid</small>
+                            </div>
+
                             <div class="form-group">
                                 <label for="payment_reference">Payment Reference <span class="text-danger">*</span></label>
                                 <input type="text" name="payment_reference" id="payment_reference" class="form-control"

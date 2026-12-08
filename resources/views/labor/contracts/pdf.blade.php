@@ -1,8 +1,11 @@
+@php
+    $tarehe = fn ($date) => $date ? $date->copy()->locale('sw')->translatedFormat('j F Y') : '________';
+@endphp
 <!DOCTYPE html>
-<html>
+<html lang="sw">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Labor Contract - {{ $contract->contract_number }}</title>
+    <title>Mkataba - {{ $contract->contract_number }}</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -261,7 +264,7 @@
 </head>
 <body>
     @if($contract->status === 'draft')
-    <div class="watermark">DRAFT</div>
+    <div class="watermark">RASIMU</div>
     @endif
 
     <!-- Company Header -->
@@ -274,7 +277,7 @@
                 | {{ settings('COMPANY_ADDRESS_LINE_2') }}
             @endif
             <br>
-            Phone: {{ settings('COMPANY_PHONE_NUMBER') }}
+            Simu: {{ settings('COMPANY_PHONE_NUMBER') }}
             @if(settings('TAX_IDENTIFICATION_NUMBER'))
                 | TIN: {{ settings('TAX_IDENTIFICATION_NUMBER') }}
             @endif
@@ -283,47 +286,64 @@
 
     <!-- Document Title -->
     <div class="document-title">
-        <h1>Labor Contract</h1>
+        <h1>Mkataba wa Kazi ya Ufundi</h1>
     </div>
     <div class="contract-meta">
         <span>{{ $contract->contract_number }}</span>
         &nbsp;&nbsp;
-        <span style="background-color: #636e72;">Date: {{ $contract->contract_date?->format('F d, Y') }}</span>
+        <span style="background-color: #636e72;">Tarehe: {{ $tarehe($contract->contract_date) }}</span>
     </div>
+
+    <p>
+        Mkataba huu umefanyika tarehe {{ $tarehe($contract->contract_date) }} kati ya
+        <strong>{{ settings('ORGANIZATION_NAME') }}</strong> (ambaye hapa ataitwa "Mwajiri") na
+        <strong>{{ $contract->artisan?->name }}</strong> (ambaye hapa ataitwa "Fundi").
+    </p>
 
     <!-- 1. Parties -->
     <div class="section">
-        <div class="section-title">1. Parties to the Contract</div>
+        <div class="section-title">1. Maelezo ya Wahusika na Mradi</div>
         <table class="parties-table">
             <tr>
-                <td class="label">Project</td>
+                <td class="label">Mradi</td>
                 <td class="value">{{ $contract->project?->project_name }}</td>
             </tr>
+            @if($contract->laborRequest?->work_location)
             <tr>
-                <td class="label">Contractor / Artisan</td>
+                <td class="label">Eneo la Kazi (Site)</td>
+                <td class="value">{{ $contract->laborRequest->work_location }}</td>
+            </tr>
+            @endif
+            @if($contract->laborRequest?->phase_label)
+            <tr>
+                <td class="label">Hatua ya Ujenzi</td>
+                <td class="value">
+                    {{ $contract->laborRequest->phase_label }}
+                    @if($contract->laborRequest->phase_specification)
+                        &mdash; {{ $contract->laborRequest->phase_specification }}
+                    @endif
+                </td>
+            </tr>
+            @endif
+            <tr>
+                <td class="label">Fundi</td>
                 <td class="value">
                     <strong>{{ $contract->artisan?->name }}</strong>
                     @if($contract->artisan?->trade_skill)
                         &mdash; {{ $contract->artisan->trade_skill }}
                     @endif
                     @if($contract->artisan?->phone)
-                        <br>Phone: {{ $contract->artisan->phone }}
+                        <br>Simu: {{ $contract->artisan->phone }}
                     @endif
                     @if($contract->artisan?->id_number)
-                        <br>ID No: {{ $contract->artisan->id_number }}
+                        <br>Namba ya Kitambulisho: {{ $contract->artisan->id_number }}
                     @endif
                 </td>
             </tr>
             @if($contract->supervisor)
             <tr>
-                <td class="label">Site Supervisor</td>
+                <td class="label">Msimamizi wa Site</td>
                 <td class="value">{{ $contract->supervisor->name }}</td>
-            </tr>
-            @endif
-            @if($contract->laborRequest?->constructionPhase)
-            <tr>
-                <td class="label">Construction Phase</td>
-                <td class="value">{{ $contract->laborRequest->constructionPhase->name }}</td>
             </tr>
             @endif
         </table>
@@ -331,20 +351,20 @@
 
     <!-- 2. Contract Period -->
     <div class="section">
-        <div class="section-title">2. Contract Period</div>
+        <div class="section-title">2. Muda wa Mkataba</div>
         <table class="period-grid">
             <tr>
                 <td>
-                    <div class="period-label">Start Date</div>
-                    <div class="period-value">{{ $contract->start_date?->format('d M Y') }}</div>
+                    <div class="period-label">Tarehe ya Kuanza</div>
+                    <div class="period-value">{{ $tarehe($contract->start_date) }}</div>
                 </td>
                 <td>
-                    <div class="period-label">End Date</div>
-                    <div class="period-value">{{ $contract->end_date?->format('d M Y') }}</div>
+                    <div class="period-label">Tarehe ya Kumaliza</div>
+                    <div class="period-value">{{ $tarehe($contract->end_date) }}</div>
                 </td>
                 <td>
-                    <div class="period-label">Duration</div>
-                    <div class="period-value">{{ $contract->start_date?->diffInDays($contract->end_date) }} Days</div>
+                    <div class="period-label">Muda</div>
+                    <div class="period-value">Siku {{ (int) $contract->start_date?->diffInDays($contract->end_date) }}</div>
                 </td>
             </tr>
         </table>
@@ -352,18 +372,22 @@
 
     <!-- 3. Scope of Work -->
     <div class="section">
-        <div class="section-title">3. Scope of Work</div>
+        <div class="section-title">3. Kazi Itakayofanyika</div>
         <div class="scope-box">
             {!! nl2br(e($contract->scope_of_work)) !!}
+            @if($contract->laborRequest)
+                <br><br><strong>Vifaa:</strong>
+                {{ $contract->laborRequest->materials_included ? 'Bei ya mkataba inajumuisha vifaa.' : 'Bei ya mkataba haijumuishi vifaa.' }}
+            @endif
         </div>
     </div>
 
     <!-- 4. Contract Value & Payment -->
-    <div class="section">
-        <div class="section-title">4. Contract Value &amp; Payment Schedule</div>
+    <div class="section" style="page-break-inside: avoid;">
+        <div class="section-title">4. Thamani ya Mkataba na Ratiba ya Malipo</div>
 
         <div class="value-box">
-            <div class="value-label">Total Contract Value</div>
+            <div class="value-label">Jumla ya Thamani ya Mkataba</div>
             <div class="value-amount">{{ $contract->currency }} {{ number_format($contract->total_amount, 2) }}</div>
         </div>
 
@@ -372,10 +396,10 @@
             <thead>
                 <tr>
                     <th style="width: 5%;">#</th>
-                    <th style="width: 20%;">Phase</th>
-                    <th style="width: 40%;">Milestone Description</th>
+                    <th style="width: 20%;">Awamu</th>
+                    <th style="width: 40%;">Kigezo cha Malipo</th>
                     <th class="text-center" style="width: 10%;">%</th>
-                    <th class="text-right" style="width: 25%;">Amount ({{ $contract->currency }})</th>
+                    <th class="text-right" style="width: 25%;">Kiasi ({{ $contract->currency }})</th>
                 </tr>
             </thead>
             <tbody>
@@ -384,16 +408,16 @@
                     <td class="text-center">{{ $phase->phase_number }}</td>
                     <td><strong>{{ $phase->phase_name }}</strong></td>
                     <td>{{ $phase->milestone_description }}</td>
-                    <td class="text-center">{{ $phase->percentage }}%</td>
+                    <td class="text-center">{{ $phase->percentage + 0 }}%</td>
                     <td class="text-right">{{ number_format($phase->amount, 2) }}</td>
                 </tr>
                 @endforeach
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="3" class="text-right"><strong>Total</strong></td>
-                    <td class="text-center"><strong>100%</strong></td>
-                    <td class="text-right"><strong>{{ number_format($contract->total_amount, 2) }}</strong></td>
+                    <td colspan="3" class="text-right"><strong>Jumla</strong></td>
+                    <td class="text-center"><strong>{{ $contract->paymentPhases->sum('percentage') + 0 }}%</strong></td>
+                    <td class="text-right"><strong>{{ number_format($contract->paymentPhases->sum('amount'), 2) }}</strong></td>
                 </tr>
             </tfoot>
         </table>
@@ -403,7 +427,7 @@
     <!-- 5. Terms & Conditions (if any) -->
     @if($contract->terms_conditions)
     <div class="section">
-        <div class="section-title">5. Special Terms &amp; Conditions</div>
+        <div class="section-title">5. Masharti Maalum</div>
         <div class="scope-box">
             {!! nl2br(e($contract->terms_conditions)) !!}
         </div>
@@ -412,40 +436,40 @@
 
     <!-- General Conditions -->
     <div class="section">
-        <div class="section-title">{{ $contract->terms_conditions ? '6' : '5' }}. General Conditions</div>
+        <div class="section-title">{{ $contract->terms_conditions ? '6' : '5' }}. Masharti ya Jumla</div>
         <div class="conditions">
             <ol>
-                <li>The Contractor agrees to perform the work described above in a professional and workmanlike manner, consistent with accepted industry standards.</li>
-                <li>Payment shall be made upon satisfactory completion of each milestone and written approval by the designated Supervisor.</li>
-                <li>The Contractor shall be responsible for the quality of all work and shall rectify any defects at their own cost within a reasonable period.</li>
-                <li>The Contractor shall comply with all applicable building codes, safety regulations, and site rules at all times.</li>
-                <li>Either party may terminate this contract with a minimum of 7 (seven) days written notice to the other party.</li>
-                <li>In the event of early termination, the Contractor shall be compensated for work satisfactorily completed up to the date of termination.</li>
+                <li>Fundi anakubali kufanya kazi iliyoelezwa hapo juu kwa ustadi na uangalifu, kwa kuzingatia viwango vinavyokubalika katika sekta ya ujenzi.</li>
+                <li>Malipo yatafanyika baada ya kila awamu kukamilika kwa kiwango kinachoridhisha na kuidhinishwa kwa maandishi na Msimamizi aliyeteuliwa.</li>
+                <li>Fundi atawajibika kwa ubora wa kazi yote, na atarekebisha kasoro zozote kwa gharama zake ndani ya muda unaofaa.</li>
+                <li>Fundi atazingatia sheria na kanuni zote za ujenzi, kanuni za usalama na taratibu za site wakati wote.</li>
+                <li>Upande wowote unaweza kusitisha mkataba huu kwa kutoa taarifa ya maandishi ya siku zisizopungua 7 (saba) kwa upande mwingine.</li>
+                <li>Mkataba ukisitishwa kabla ya muda wake, Fundi atalipwa kwa kazi iliyokamilika kwa kiwango kinachoridhisha hadi tarehe ya kusitishwa.</li>
             </ol>
         </div>
     </div>
 
     <!-- Signatures -->
     <div class="signature-section">
-        <div class="section-title">Signatures</div>
+        <div class="section-title">Sahihi</div>
         <p style="font-size: 11px; color: #666; margin-bottom: 5px;">
-            IN WITNESS WHEREOF, the parties have executed this contract as of the date first written above.
+            KWA KUTHIBITISHA HAYO, pande zote zimetia sahihi mkataba huu katika tarehe zilizoonyeshwa hapa chini.
         </p>
         <table class="signature-table">
             <tr>
                 <td>
                     <div class="signature-line">
-                        <div class="signature-role">Contractor / Artisan</div>
+                        <div class="signature-role">Fundi</div>
                         <div class="signature-name">{{ $contract->artisan?->name }}</div>
-                        <div class="signature-name">Date: ___________________</div>
+                        <div class="signature-name">Tarehe: ___________________</div>
                     </div>
                 </td>
                 <td class="spacer"></td>
                 <td>
                     <div class="signature-line">
-                        <div class="signature-role">Employer / Authorized Representative</div>
+                        <div class="signature-role">Mwajiri / Mwakilishi Aliyeidhinishwa</div>
                         <div class="signature-name">{{ $contract->supervisor?->name ?? '___________________' }}</div>
-                        <div class="signature-name">Date: ___________________</div>
+                        <div class="signature-name">Tarehe: ___________________</div>
                     </div>
                 </td>
             </tr>
@@ -454,17 +478,17 @@
             <tr>
                 <td>
                     <div class="signature-line">
-                        <div class="signature-role">Witness 1</div>
-                        <div class="signature-name">Name: ___________________</div>
-                        <div class="signature-name">Date: ___________________</div>
+                        <div class="signature-role">Shahidi 1</div>
+                        <div class="signature-name">Jina: ___________________</div>
+                        <div class="signature-name">Tarehe: ___________________</div>
                     </div>
                 </td>
                 <td class="spacer"></td>
                 <td>
                     <div class="signature-line">
-                        <div class="signature-role">Witness 2</div>
-                        <div class="signature-name">Name: ___________________</div>
-                        <div class="signature-name">Date: ___________________</div>
+                        <div class="signature-role">Shahidi 2</div>
+                        <div class="signature-name">Jina: ___________________</div>
+                        <div class="signature-name">Tarehe: ___________________</div>
                     </div>
                 </td>
             </tr>
@@ -473,7 +497,7 @@
 
     <!-- Footer -->
     <div class="footer">
-        {{ settings('ORGANIZATION_NAME') }} &bull; {{ $contract->contract_number }} &bull; Generated on {{ now()->format('F d, Y \a\t H:i') }}
+        {{ settings('ORGANIZATION_NAME') }} &bull; {{ $contract->contract_number }} &bull; Imetolewa {{ $tarehe(now()) }}
     </div>
 </body>
 </html>

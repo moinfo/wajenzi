@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\NotifiesFinance;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LaborContract extends Model
 {
-    use HasFactory;
+    use HasFactory, NotifiesFinance;
 
     public $incrementing = false;
 
@@ -68,6 +69,18 @@ class LaborContract extends Model
         static::saving(function ($model) {
             // Recalculate balance
             $model->balance_amount = $model->total_amount - $model->amount_paid;
+        });
+
+        // Signing activates the contract: finance now has payments to plan for
+        static::updated(function ($model) {
+            if ($model->wasChanged('status') && $model->status === 'active' && $model->getOriginal('status') === 'draft') {
+                $model->notifyFinance(
+                    'Labor Contract Active',
+                    "{$model->contract_number} ({$model->artisan?->name}, {$model->currency} " . number_format($model->total_amount, 0) . ') is signed. Its payments will come to Finance.',
+                    "labor/contracts/{$model->id}",
+                    $model->id
+                );
+            }
         });
     }
 
@@ -222,10 +235,10 @@ class LaborContract extends Model
     public function createDefaultPaymentPhases(): void
     {
         $defaultPhases = [
-            ['phase_number' => 1, 'phase_name' => 'Mobilization', 'percentage' => 20, 'milestone_description' => 'Contract signed and work commenced'],
-            ['phase_number' => 2, 'phase_name' => 'Progress', 'percentage' => 30, 'milestone_description' => '50% work completed'],
-            ['phase_number' => 3, 'phase_name' => 'Substantial', 'percentage' => 30, 'milestone_description' => '90% work completed'],
-            ['phase_number' => 4, 'phase_name' => 'Final', 'percentage' => 20, 'milestone_description' => 'Final inspection approved'],
+            ['phase_number' => 1, 'phase_name' => 'Maandalizi', 'percentage' => 20, 'milestone_description' => 'Mkataba umesainiwa na kazi imeanza'],
+            ['phase_number' => 2, 'phase_name' => 'Maendeleo', 'percentage' => 30, 'milestone_description' => 'Kazi imefikia 50%'],
+            ['phase_number' => 3, 'phase_name' => 'Karibu Kukamilika', 'percentage' => 30, 'milestone_description' => 'Kazi imefikia 90%'],
+            ['phase_number' => 4, 'phase_name' => 'Mwisho', 'percentage' => 20, 'milestone_description' => 'Ukaguzi wa mwisho umeidhinishwa'],
         ];
 
         foreach ($defaultPhases as $phase) {

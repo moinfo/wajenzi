@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use App\Notifications\ApprovalNotification;
 use RingleSoft\LaravelProcessApproval\Contracts\ApprovableModel;
 use RingleSoft\LaravelProcessApproval\Enums\ApprovalStatusEnum;
 use RingleSoft\LaravelProcessApproval\ProcessApproval;
@@ -25,6 +29,8 @@ class LaborRequest extends Model implements ApprovableModel
         'request_number',
         'project_id',
         'construction_phase_id',
+        'phase_area',
+        'phase_specification',
         'artisan_id',
         'requested_by',
         'work_description',
@@ -41,10 +47,18 @@ class LaborRequest extends Model implements ApprovableModel
         'currency',
         'payment_terms',
         'status',
+        'selection_status',
+        'selection_sent_by',
+        'selection_sent_at',
+        'selection_decided_by',
+        'selection_decided_at',
+        'selection_comment',
         'rejection_reason',
         'approved_by',
         'approved_at'
     ];
+
+    public const PHASE_AREAS = ['Substructure', 'Superstructure', 'Finishing', 'Landscaping'];
 
     protected $casts = [
         'materials_list' => 'array',
@@ -54,8 +68,12 @@ class LaborRequest extends Model implements ApprovableModel
         'approved_amount' => 'decimal:2',
         'start_date' => 'date',
         'end_date' => 'date',
-        'approved_at' => 'datetime'
+        'approved_at' => 'datetime',
+        'selection_sent_at' => 'datetime',
+        'selection_decided_at' => 'datetime'
     ];
+
+    public const MIN_QUOTES = 3;
 
     protected static function boot()
     {
@@ -105,6 +123,12 @@ class LaborRequest extends Model implements ApprovableModel
         return $prefix . str_pad($newNumber, 4, '0', STR_PAD_LEFT);
     }
 
+    // Requests made before phase areas existed only have a BOQ construction phase
+    public function getPhaseLabelAttribute(): ?string
+    {
+        return $this->phase_area ?? $this->constructionPhase?->name;
+    }
+
     // Relationships
     public function project(): BelongsTo
     {
@@ -136,6 +160,90 @@ class LaborRequest extends Model implements ApprovableModel
         return $this->hasOne(LaborContract::class, 'labor_request_id');
     }
 
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(LaborRequestQuote::class)->orderBy('amount');
+    }
+
+    public function selectionSender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'selection_sent_by');
+    }
+
+    public function selectionDecider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'selection_decided_by');
+    }
+
+    // A sent request reads as Pending until it is approved or rejected
+    public function sendForApproval(): void
+    {
+        DB::transaction(function () {
+            $this->update(['status' => 'pending']);
+
+            // Drafts saved earlier hold the approval steps of that time
+            $approvalStatus = $this->approvalStatus()->first();
+            $approvalStatus->steps = $this->approvalFlowSteps()->map(fn($step) => $step->toApprovalStatusArray());
+            $approvalStatus->save();
+            $this->unsetRelation('approvalStatus');
+
+            $this->submit();
+        });
+    }
+
+    // Approved, and Procurement still has to (re)send artisan quotes to the MD
+    public function isCollectingQuotes(): bool
+    {
+        return $this->isApproved()
+            && in_array($this->selection_status, [null, 'returned'], true)
+            && !$this->contract()->exists();
+    }
+
+    // Who the request is waiting for
+    public function getStageLabelAttribute(): ?string
+    {
+        if ($this->isPending()) {
+            if (!$this->approvalStatus || $this->approvalStatus->status === ApprovalStatusEnum::CREATED->value) {
+                return null;
+            }
+            $next = $this->nextApprovalStep()?->role?->name;
+            $forwarded = $this->approvals->where('approval_action', 'Approved')->sortBy('id')->last();
+
+            return ($forwarded ? "Sent by {$forwarded->approver_name} · " : '') . ($next ? "Waiting for {$next}" : '');
+        }
+
+        if (!$this->isApproved()) {
+            return null;
+        }
+
+        return match ($this->selection_status) {
+            null => 'Procurement is collecting artisan quotes',
+            'pending' => "Quotes sent by {$this->selectionSender?->name} · Waiting for Managing Director",
+            'returned' => 'Quotes returned to Procurement',
+            'approved' => 'Artisan approved',
+            default => null,
+        };
+    }
+
+    public function notifyUsers(iterable $users, string $title, string $body): void
+    {
+        foreach ($users as $user) {
+            try {
+                $user->notify(new ApprovalNotification([
+                    'staff_id' => $user->id,
+                    'title' => $title,
+                    'body' => $body,
+                    'link' => "labor/requests/{$this->id}",
+                    'document_id' => (string) $this->id,
+                    'document_type_id' => '0',
+                ]));
+            } catch (\Throwable $e) {
+                // A mail failure must not undo the action that triggered the notice
+                Log::warning("Labor request notification failed for user {$user->id}: " . $e->getMessage());
+            }
+        }
+    }
+
     // Approvable interface implementation
     public function onApprovalCompleted(ProcessApproval|\RingleSoft\LaravelProcessApproval\Models\ProcessApproval $approval): bool
     {
@@ -144,6 +252,14 @@ class LaborRequest extends Model implements ApprovableModel
         $this->approved_at = now();
         $this->approved_amount = $this->approved_amount ?? $this->negotiated_amount ?? $this->proposed_amount;
         $this->save();
+
+        if ($this->selection_status === null) {
+            $this->notifyUsers(
+                User::whereHas('roles', fn($q) => $q->where('name', 'Procurement Officer'))->get(),
+                'Collect Artisan Quotes',
+                "{$this->request_number} is approved. Add at least " . self::MIN_QUOTES . ' artisan quotes and send them to the MD.'
+            );
+        }
 
         return true;
     }
@@ -176,7 +292,9 @@ class LaborRequest extends Model implements ApprovableModel
 
     public function canCreateContract(): bool
     {
-        return $this->isApproved() && !$this->contract()->exists();
+        return $this->isApproved()
+            && in_array($this->selection_status, ['approved', 'not_required'], true)
+            && !$this->contract()->exists();
     }
 
     // Calculated attributes
@@ -217,6 +335,7 @@ class LaborRequest extends Model implements ApprovableModel
     public function scopeAvailableForContract($query)
     {
         return $query->where('status', 'approved')
+            ->whereIn('selection_status', ['approved', 'not_required'])
             ->whereDoesntHave('contract');
     }
 }

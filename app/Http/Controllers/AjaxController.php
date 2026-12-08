@@ -361,6 +361,7 @@ class AjaxController
                             // Procurement workflow data
                             'approved_material_requests' => $approved_material_requests,
                             'project_boq_items' => $project_boq_items,
+                            'sites' => \App\Models\Site::whereNotNull('project_id')->orderBy('name')->get(['id', 'name', 'project_id']),
                             'boq_sections' => \App\Models\ProjectBoqSection::orderBy('sort_order')->get(),
                             'construction_phases' => $construction_phases,
                             'item_categories' => $item_categories,

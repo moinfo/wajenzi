@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\NotifiesFinance;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LaborPaymentPhase extends Model
 {
-    use HasFactory;
+    use HasFactory, NotifiesFinance;
 
     protected $table = 'labor_payment_phases';
 
@@ -35,6 +36,21 @@ class LaborPaymentPhase extends Model
         'due_date' => 'date',
         'paid_at' => 'datetime'
     ];
+
+    protected static function booted(): void
+    {
+        static::updated(function (LaborPaymentPhase $phase) {
+            if ($phase->wasChanged('status') && $phase->status === 'approved') {
+                $contract = $phase->contract;
+                $phase->notifyFinance(
+                    'Labor Payment Ready',
+                    "Pay {$contract->currency} " . number_format($phase->amount, 0) . ' (' . ($phase->percentage + 0) . "%, {$phase->phase_name}) on {$contract->contract_number} to {$contract->artisan?->name}.",
+                    "labor/payments/{$phase->id}/process",
+                    $phase->id
+                );
+            }
+        });
+    }
 
     // Relationships
     public function contract(): BelongsTo

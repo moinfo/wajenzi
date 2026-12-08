@@ -20,6 +20,14 @@
                 <form action="{{ route('labor.requests.store') }}" method="POST">
                     @csrf
 
+                    @if($errors->any())
+                        <div class="alert alert-danger">
+                            @foreach($errors->all() as $error)
+                                <div>{{ $error }}</div>
+                            @endforeach
+                        </div>
+                    @endif
+
                     <div class="row">
                         <div class="col-md-6">
                             <div class="form-group">
@@ -36,13 +44,18 @@
                         </div>
                         <div class="col-md-6">
                             <div class="form-group">
-                                <label for="construction_phase_id">Construction Phase</label>
-                                <select name="construction_phase_id" id="construction_phase_id" class="form-control select2">
-                                    <option value="">Select Phase</option>
-                                    @foreach($constructionPhases as $phase)
-                                        <option value="{{ $phase->id }}">{{ $phase->name }}</option>
+                                <label for="phase_area">Phase Area <span class="text-danger">*</span></label>
+                                <select name="phase_area" id="phase_area" class="form-control" required>
+                                    <option value="">Select Phase Area</option>
+                                    @foreach(\App\Models\LaborRequest::PHASE_AREAS as $area)
+                                        <option value="{{ $area }}" @selected(old('phase_area') === $area)>{{ $area }}</option>
                                     @endforeach
                                 </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="phase_specification">Phase Specification</label>
+                                <input type="text" name="phase_specification" id="phase_specification" class="form-control" maxlength="255"
+                                    value="{{ old('phase_specification') }}" placeholder="e.g., Foundation setting">
                             </div>
                         </div>
                     </div>
@@ -50,21 +63,7 @@
                     <div class="row">
                         <div class="col-md-6">
                             <div class="form-group">
-                                <label for="artisan_id">Artisan</label>
-                                <select name="artisan_id" id="artisan_id" class="form-control select2">
-                                    <option value="">Select Artisan</option>
-                                    @foreach($artisans as $artisan)
-                                        <option value="{{ $artisan->id }}" {{ old('artisan_id') == $artisan->id ? 'selected' : '' }}>
-                                            {{ $artisan->name }} {{ $artisan->trade_skill ? '(' . $artisan->trade_skill . ')' : '' }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <small class="text-muted">Can be assigned later before approval</small>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label for="work_location">Work Location</label>
+                                <label for="work_location">Site Location</label>
                                 <input type="text" name="work_location" id="work_location" class="form-control"
                                     value="{{ old('work_location') }}" placeholder="e.g., Block A, Ground Floor">
                             </div>
@@ -153,8 +152,11 @@
                     <hr>
                     <div class="text-right">
                         <a href="{{ route('labor.requests.index') }}" class="btn btn-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fa fa-save"></i> Create Request
+                        <button type="submit" name="action" value="draft" class="btn btn-outline-primary">
+                            <i class="fa fa-save"></i> Save Draft
+                        </button>
+                        <button type="submit" name="action" value="send" class="btn btn-primary">
+                            <i class="fa fa-paper-plane"></i> Send Request
                         </button>
                     </div>
                 </form>
@@ -173,36 +175,6 @@
             autoclose: true,
             todayHighlight: true
         });
-
-        // Load construction phases when project changes
-        function loadConstructionPhases(projectId, selectedId) {
-            var select = $('#construction_phase_id');
-            // Destroy Select2 before modifying options
-            if (select.hasClass('select2-hidden-accessible')) {
-                select.select2('destroy');
-            }
-            select.empty().append('<option value="">Select Phase</option>');
-            if (!projectId) {
-                select.select2({ width: '100%' });
-                return;
-            }
-            $.get('{{ url("/ajax/get_construction_phases") }}', { project_id: projectId }, function(data) {
-                $.each(data, function(i, phase) {
-                    select.append('<option value="' + phase.id + '"' + (phase.id == selectedId ? ' selected' : '') + '>' + phase.name + '</option>');
-                });
-                select.select2({ width: '100%' });
-            });
-        }
-
-        $('#project_id').on('change', function() {
-            loadConstructionPhases($(this).val());
-        });
-
-        // Load phases on page load if project is pre-selected
-        var initialProject = $('#project_id').val();
-        if (initialProject) {
-            loadConstructionPhases(initialProject, '{{ old("construction_phase_id") }}');
-        }
 
         // Format money inputs
         $('.money-input').on('keyup', function() {
