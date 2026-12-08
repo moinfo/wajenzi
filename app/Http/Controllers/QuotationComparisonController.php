@@ -118,6 +118,14 @@ class QuotationComparisonController extends Controller
             ->where('material_request_id', $request->material_request_id)
             ->firstOrFail();
 
+        if ($materialRequest->comparisons()->whereIn('status', ['pending', 'approved'])->exists()) {
+            return back()->with('error', 'A comparison already exists for this request');
+        }
+
+        if (SupplierQuotation::where('material_request_id', $materialRequest->id)->where('status', '!=', 'rejected')->count() < 3) {
+            return back()->with('error', 'At least 3 quotations are required.');
+        }
+
         try {
             DB::beginTransaction();
 
@@ -201,7 +209,7 @@ class QuotationComparisonController extends Controller
             return back()->with('error', 'Only approved comparisons can generate purchase orders');
         }
 
-        if ($comparison->purchases()->exists()) {
+        if ($comparison->purchases()->where('status', '!=', 'REJECTED')->exists()) {
             return back()->with('error', 'A purchase order already exists for this comparison');
         }
 
@@ -209,8 +217,8 @@ class QuotationComparisonController extends Controller
             $purchase = Purchase::createFromComparison($comparison);
 
             if ($purchase) {
-                return redirect()->route('purchase_orders')
-                    ->with('success', 'Purchase order created: ' . ($purchase->document_number ?? 'PO-' . $purchase->id));
+                $this->notify('Purchase order created. Press Submit to send it for approval.', 'Created', 'success');
+                return redirect()->route('purchase_order', ['id' => $purchase->id, 'document_type_id' => 0]);
             }
 
             return back()->with('error', 'Failed to create purchase order');

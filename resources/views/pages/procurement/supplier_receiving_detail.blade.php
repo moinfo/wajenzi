@@ -13,14 +13,14 @@
 
         {{-- Status Banner --}}
         @php
-            $statusLabel = match($receiving->status) {
+            $statusLabel = match(strtolower((string) $receiving->status)) {
                 'pending' => 'Awaiting Inspection',
                 'inspected' => 'Inspected',
                 'received' => 'Received',
                 'rejected' => 'Rejected',
-                default => ucfirst($receiving->status)
+                default => ucfirst(strtolower((string) $receiving->status))
             };
-            $statusClass = match($receiving->status) {
+            $statusClass = match(strtolower((string) $receiving->status)) {
                 'pending' => 'warning',
                 'inspected' => 'success',
                 'received' => 'info',

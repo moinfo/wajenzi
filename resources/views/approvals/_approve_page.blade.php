@@ -155,13 +155,45 @@
             </div>
             @endif
 
-            @if(isset($model) && $model === 'Purchase' && strtoupper($approval_data->status ?? '') === 'APPROVED' && $approval_data->material_request_id && isset($purchaseItems) && $purchaseItems->contains(fn($i) => !$i->isFullyReceived()))
+            @if(isset($model) && $model === 'Purchase' && strtoupper($approval_data->status ?? '') === 'APPROVED' && $approval_data->material_request_id && !$approval_data->awaitingSupplierReceipt() && isset($purchaseItems) && $purchaseItems->contains(fn($i) => !$i->isFullyReceived()))
             <div class="text-center mb-4">
                 <a href="{{ route('purchase_order.record_delivery', $approval_data->id) }}"
                     class="btn btn-lg btn-info">
                     <i class="fa fa-truck mr-1"></i> Record Delivery
                 </a>
             </div>
+            @endif
+
+            @if(isset($model) && $model === 'MaterialInspection')
+                <x-signature_required />
+                <div class="details-card" style="margin-bottom: 25px;">
+                    <div class="card-body d-flex justify-content-between align-items-center flex-wrap" style="padding: 20px 25px;">
+                        <div>
+                            <strong>Inspector's signature</strong> · {{ $approval_data->inspector?->name }}<br>
+                            @if($signature = $approval_data->inspector_signature ?: $approval_data->inspector?->file)
+                                <img src="{{ asset($signature) }}" alt="Inspector signature" style="max-height: 60px; max-width: 220px;">
+                            @else
+                                <span class="text-muted">No signature on file</span>
+                            @endif
+                        </div>
+                        <a href="{{ route('material_inspection.pdf', $approval_data->id) }}" class="btn btn-outline-primary">
+                            <i class="fa fa-file-pdf-o"></i> Download Inspection Form (PDF)
+                        </a>
+                    </div>
+                </div>
+            @endif
+
+            @if(isset($model) && $model === 'Purchase' && $approval_data->material_request_id)
+                @if(strtoupper($approval_data->status ?? '') === 'APPROVED')
+                    @include('pages.procurement._po_handover', ['purchase' => $approval_data])
+                @endif
+                @if($approval_data->canBeDeletedBy(auth()->user()))
+                    <form method="post" action="{{ route('purchase_order.delete', $approval_data->id) }}" class="text-right mb-4"
+                          onsubmit="return confirm('Delete this purchase order? This cannot be undone.')">
+                        @csrf
+                        <button type="submit" class="btn btn-outline-danger"><i class="fa fa-trash"></i> Delete Purchase Order</button>
+                    </form>
+                @endif
             @endif
 
             {{-- Payment Section (Finance uploads / Procurement closes) --}}

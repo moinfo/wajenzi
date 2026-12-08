@@ -110,7 +110,7 @@
                                                 class="btn btn-sm btn-success" title="View">
                                                 <i class="fa fa-eye"></i>
                                             </a>
-                                            @if($status === 'APPROVED' && $po->material_request_id && $po->purchaseItems->contains(fn($i) => !$i->isFullyReceived()))
+                                            @if($status === 'APPROVED' && $po->material_request_id && !$po->awaitingSupplierReceipt() && $po->purchaseItems->contains(fn($i) => !$i->isFullyReceived()))
                                                 <a href="{{ route('purchase_order.record_delivery', $po->id) }}"
                                                     class="btn btn-sm btn-info" title="Record Delivery">
                                                     <i class="fa fa-truck"></i>
@@ -124,12 +124,14 @@
                                                     </a>
                                                 @endif
                                             @endcan
-                                            @if(strtoupper($po->status) !== 'APPROVED')
-                                                <button type="button"
-                                                    onclick="deleteModelItem('Purchase', {{ $po->id }}, 'purchase-tr-{{ $po->id }}');"
-                                                    class="btn btn-sm btn-danger" title="Delete">
-                                                    <i class="fa fa-times"></i>
-                                                </button>
+                                            @if($po->canBeDeletedBy(auth()->user()))
+                                                <form method="post" action="{{ route('purchase_order.delete', $po->id) }}" class="d-inline"
+                                                    onsubmit="return confirm('Delete this purchase order? This cannot be undone.')">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-danger" title="Delete">
+                                                        <i class="fa fa-times"></i>
+                                                    </button>
+                                                </form>
                                             @endif
                                         </div>
                                     </td>

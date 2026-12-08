@@ -245,6 +245,8 @@ class PurchaseController extends Controller
 
     public function approve(Purchase $purchase)
     {
+        abort_unless($purchase->canBeApprovedBy(auth()->user()), 403, 'You are not the approver of the current step.');
+
         $purchase->approve();
         $this->notify('Purchase approved', 'Success', 'success');
         return redirect()->back();
@@ -252,6 +254,8 @@ class PurchaseController extends Controller
 
     public function reject(Purchase $purchase, Request $request)
     {
+        abort_unless($purchase->canBeApprovedBy(auth()->user()), 403, 'You are not the approver of the current step.');
+
         $purchase->reject($request->reason);
         $this->notify('Purchase rejected', 'Success', 'success');
         return redirect()->back();
@@ -271,6 +275,63 @@ class PurchaseController extends Controller
         ]);
     }
 
+    public function pdf($id)
+    {
+        $purchase = Purchase::with(['supplier', 'project', 'purchaseItems', 'materialRequest.site'])->findOrFail($id);
+        abort_unless(auth()->user()->can('Purchase Orders') && strtoupper($purchase->status) === 'APPROVED', 403);
+
+        $number = $purchase->document_number ?? 'PO-' . $purchase->id;
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('pages.procurement.purchase_order_pdf', compact('purchase', 'number'))
+            ->setPaper('A4')
+            ->download('Purchase_Order_' . str_replace(['/', '\\'], '-', $number) . '.pdf');
+    }
+
+    public function markSent($id)
+    {
+        $purchase = $this->handoverOrder($id);
+        $purchase->markSentToSupplier();
+        $this->notify('Marked as sent to the supplier.', 'Success', 'success');
+
+        return back();
+    }
+
+    public function storeSupplierReceipt(Request $request, $id)
+    {
+        $purchase = $this->handoverOrder($id);
+        abort_unless($purchase->sent_to_supplier_at, 403, 'Send the order to the supplier first.');
+
+        $request->validate(['supplier_receipt' => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120']);
+
+        $purchase->handReceiptToFinance($request->file('supplier_receipt')->store('supplier_receipts', 'public'));
+        $this->notify('Receipt sent to Finance.', 'Success', 'success');
+
+        return back();
+    }
+
+    public function destroyOrder($id)
+    {
+        $purchase = Purchase::findOrFail($id);
+
+        if (!$purchase->canBeDeletedBy(auth()->user()) || !$purchase->deleteWithRollback()) {
+            $this->notify('This purchase order cannot be deleted.', 'Error', 'error');
+            return back();
+        }
+
+        $this->notify('Purchase order deleted.', 'Success', 'success');
+
+        return redirect()->route('purchase_orders');
+    }
+
+    private function handoverOrder($id): Purchase
+    {
+        $purchase = Purchase::findOrFail($id);
+        abort_unless(auth()->user()->can('Send Purchase Order'), 403);
+        abort_unless($purchase->isProcurementLinked() && strtoupper($purchase->status) === 'APPROVED', 403, 'Only approved purchase orders can be sent.');
+
+        return $purchase;
+    }
+
     public function recordDelivery($id)
     {
         $purchase = Purchase::with(['supplier', 'project', 'purchaseItems.boqItem'])
@@ -279,6 +340,11 @@ class PurchaseController extends Controller
         if (strtoupper($purchase->status) !== 'APPROVED') {
             $this->notify('Only approved purchase orders can receive deliveries.', 'Error', 'error');
             return redirect()->route('purchase_orders');
+        }
+
+        if ($purchase->awaitingSupplierReceipt()) {
+            $this->notify('Send the supplier receipt to Finance before recording a delivery.', 'Error', 'error');
+            return redirect()->route('purchase_order', ['id' => $purchase->id, 'document_type_id' => 0]);
         }
 
         $hasPendingItems = $purchase->purchaseItems->contains(fn($item) => !$item->isFullyReceived());
@@ -300,6 +366,11 @@ class PurchaseController extends Controller
         if (strtoupper($purchase->status) !== 'APPROVED') {
             $this->notify('Only approved purchase orders can receive deliveries.', 'Error', 'error');
             return redirect()->route('purchase_orders');
+        }
+
+        if ($purchase->awaitingSupplierReceipt()) {
+            $this->notify('Send the supplier receipt to Finance before recording a delivery.', 'Error', 'error');
+            return redirect()->route('purchase_order', ['id' => $purchase->id, 'document_type_id' => 0]);
         }
 
         $request->validate([
@@ -377,6 +448,8 @@ class PurchaseController extends Controller
 
     public function recordPayment($id)
     {
+        abort_unless(auth()->user()->can('Upload Payment Attachment'), 403);
+
         $purchase = Purchase::with(['supplier', 'project', 'purchaseItems.boqItem'])
             ->findOrFail($id);
 
@@ -400,6 +473,8 @@ class PurchaseController extends Controller
 
     public function storePayment(Request $request, $id)
     {
+        abort_unless(auth()->user()->can('Upload Payment Attachment'), 403);
+
         $purchase = Purchase::findOrFail($id);
 
         if (strtoupper($purchase->status) !== 'APPROVED') {
@@ -430,12 +505,14 @@ class PurchaseController extends Controller
             'payment_uploaded_by'  => auth()->id(),
         ]);
 
-        $this->notify('Payment attachment uploaded successfully. Procurement has been notified.', 'Success', 'success');
+        $this->notify('Payment attachment uploaded successfully.', 'Success', 'success');
         return redirect()->route('purchase_orders');
     }
 
     public function closePurchaseOrder(Request $request, $id)
     {
+        abort_unless(auth()->user()->can('Close Purchase Order'), 403);
+
         $purchase = Purchase::findOrFail($id);
 
         if (!$purchase->isPaymentUploaded()) {

@@ -100,7 +100,7 @@ class ProjectMaterialRequestController extends Controller
         // Collect BOQ item IDs that already have pending requests
         $pendingBoqItemIds = ProjectMaterialRequestItem::whereHas('materialRequest', function ($q) use ($request) {
             $q->where('project_id', $request->project_id)
-              ->whereRaw('UPPER(status) NOT IN (?, ?)', ['APPROVED', 'COMPLETED']);
+              ->whereRaw('UPPER(status) NOT IN (?, ?, ?)', ['APPROVED', 'COMPLETED', 'REJECTED']);
         })->pluck('boq_item_id')->filter()->unique()->all();
 
         // Validate BOQ-linked items: no duplicates, quantity within available

@@ -55,7 +55,7 @@ trait BuildsApprovalLinks
             case 'Project':                return "projects/{$documentId}/{$documentTypeId}";
             case 'ProjectClient':          return "project_clients/{$documentId}/{$documentTypeId}";
             case 'ProjectSiteVisit':       return "project_site_visit/show/{$documentId}/{$documentTypeId}";
-            case 'ProjectMaterialRequest': return "project_material_request/show/{$documentId}";
+            case 'ProjectMaterialRequest': return "project_material_request/{$documentId}/{$documentTypeId}";
             case 'ProjectSchedule':        return "project-schedules/{$documentId}";
             case 'ProjectScheduleActivity':return "project-schedules/{$documentId}";
             case 'ProjectBoq':             return "project_boq/show/{$documentId}";

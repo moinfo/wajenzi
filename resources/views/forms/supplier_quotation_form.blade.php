@@ -110,7 +110,7 @@
                 <div class="form-group">
                     <label for="file" class="control-label">Quotation Document</label>
                     <input type="file" class="form-control" id="input-file" name="file"
-                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png">
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" @required(!($object->file ?? null))>
                     @if($object->file ?? null)
                         <small class="text-muted">Current: <a href="{{ $object->file }}" target="_blank">View File</a></small>
                     @endif

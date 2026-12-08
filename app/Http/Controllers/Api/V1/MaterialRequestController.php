@@ -116,7 +116,7 @@ class MaterialRequestController extends Controller
                 $pendingIds = ProjectMaterialRequestItem::whereNotNull('boq_item_id')
                     ->whereHas('materialRequest', function ($q) use ($projectId) {
                         $q->where('project_id', $projectId)
-                          ->whereRaw("UPPER(status) NOT IN ('APPROVED','COMPLETED')");
+                          ->whereRaw("UPPER(status) NOT IN ('APPROVED','COMPLETED','REJECTED')");
                     })
                     ->pluck('boq_item_id')
                     ->unique()
@@ -694,7 +694,7 @@ class MaterialRequestController extends Controller
         $pendingIds = ProjectMaterialRequestItem::whereNotNull('boq_item_id')
             ->whereHas('materialRequest', function ($q) use ($projectId, $ignoreRequestId) {
                 $q->where('project_id', $projectId)
-                  ->whereRaw("UPPER(status) NOT IN ('APPROVED','COMPLETED')");
+                  ->whereRaw("UPPER(status) NOT IN ('APPROVED','COMPLETED','REJECTED')");
                 if ($ignoreRequestId) {
                     $q->where('id', '!=', $ignoreRequestId);
                 }

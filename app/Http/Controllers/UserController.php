@@ -74,6 +74,20 @@ class UserController extends Controller
         return Redirect::back()->with('success', 'Password updated successfully.');
     }
 
+    // A user may add a missing signature; replacing one is the administrator's job
+    public function store_signature(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(blank($user->file), 403, 'Ask the administrator to change your signature.');
+
+        $request->validate(['signature' => 'required|image|mimes:png,jpg,jpeg|max:2048']);
+
+        $user->forceFill(['file' => '/storage/' . $request->file('signature')->store('uploads', 'public')])->save();
+        $this->notify('Signature saved.', 'Success', 'success');
+
+        return back();
+    }
+
     public function update_profile(Request $request){
 
         if($this->handleCrud($request, 'User')) {

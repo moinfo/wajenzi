@@ -78,8 +78,8 @@ class MaterialInspectionController extends Controller
         ])->findOrFail($receivingId);
 
         // Check if inspection already exists
-        if ($receiving->inspections()->exists()) {
-            $existingInspection = $receiving->inspections()->first();
+        if ($receiving->activeInspections()->exists()) {
+            $existingInspection = $receiving->activeInspections()->first();
             $this->notify('An inspection already exists for this delivery', 'Info', 'info');
             return redirect()->route('material_inspection', [
                 'id' => $existingInspection->id,
@@ -133,6 +133,11 @@ class MaterialInspectionController extends Controller
         ]);
 
         $receiving = SupplierReceiving::findOrFail($request->supplier_receiving_id);
+
+        if (blank(auth()->user()->file)) {
+            $this->notify(MaterialInspection::SIGNATURE_REQUIRED, 'Error', 'error');
+            return back()->withInput();
+        }
 
         try {
             DB::beginTransaction();
@@ -230,6 +235,21 @@ class MaterialInspectionController extends Controller
             'criteria_checklist' => $inspection->criteria_checklist,
             'inspectionItems' => $poItems,
         ]);
+    }
+
+    /**
+     * Printable inspection form with signatures
+     */
+    public function pdf($id)
+    {
+        $inspection = MaterialInspection::with([
+            'supplierReceiving.supplier', 'project', 'boqItem', 'inspector', 'approvalStatus'
+        ])->findOrFail($id);
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('pages.procurement.material_inspection_pdf', [
+            'inspection' => $inspection,
+            'signatures' => $inspection->signatureRows(),
+        ])->setPaper('A4')->download($inspection->inspection_number . '.pdf');
     }
 
     /**

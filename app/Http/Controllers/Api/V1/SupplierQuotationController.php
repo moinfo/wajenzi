@@ -195,7 +195,7 @@ class SupplierQuotationController extends Controller
             ], 422);
         }
 
-        $validated = $this->validatePayload($request);
+        $validated = $this->validatePayload($request, (bool) $quotation->file);
 
         try {
             $quotation = DB::transaction(function () use ($quotation, $request, $validated) {
@@ -239,7 +239,7 @@ class SupplierQuotationController extends Controller
         ]);
     }
 
-    private function validatePayload(Request $request): array
+    private function validatePayload(Request $request, bool $hasFile = false): array
     {
         return $request->validate([
             'material_request_id' => 'required|exists:project_material_requests,id',
@@ -250,7 +250,7 @@ class SupplierQuotationController extends Controller
             'payment_terms' => 'nullable|string|max:255',
             'vat_amount' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
-            'file' => 'nullable|file|max:10240',
+            'file' => ($hasFile ? 'nullable' : 'required') . '|file|max:10240',
             'items' => 'required|array|min:1',
             'items.*.material_request_item_id' => 'required|exists:project_material_request_items,id',
             'items.*.description' => 'nullable|string|max:255',

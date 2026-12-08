@@ -257,6 +257,13 @@ class PurchaseApiController extends Controller
                 ], 422);
             }
 
+            if ($purchase->awaitingSupplierReceipt()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Send the supplier receipt to Finance before recording a delivery.',
+                ], 422);
+            }
+
             $validated = $request->validate([
                 'date' => 'required|date',
                 'condition' => 'required|in:good,damaged,partial_damage',
@@ -596,7 +603,9 @@ class PurchaseApiController extends Controller
                 ], 403);
             }
 
-            $purchase->delete();
+            if (!$purchase->delete()) {
+                return $this->permissionDenied();
+            }
 
             return response()->json([
                 'success' => true,
@@ -652,6 +661,13 @@ class PurchaseApiController extends Controller
         try {
             $purchase = Purchase::findOrFail($id);
 
+            if (!$purchase->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to approve this purchase order at the current step.',
+                ], 403);
+            }
+
             $ok = $purchase->approve($request->input('comment'));
             if ($ok === false) {
                 return response()->json([
@@ -683,6 +699,13 @@ class PurchaseApiController extends Controller
             $request->validate(['reason' => 'required|string|max:500']);
 
             $purchase = Purchase::findOrFail($id);
+
+            if (!$purchase->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to reject this purchase order at the current step.',
+                ], 403);
+            }
 
             $ok = $purchase->reject($request->reason);
             if ($ok === false) {

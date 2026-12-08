@@ -227,6 +227,8 @@
         </div>
         @endif
 
+        <x-signature_required />
+
         <form action="{{ route('material_inspection.store') }}" method="POST" id="inspection-form">
             @csrf
             <input type="hidden" name="supplier_receiving_id" value="{{ $receiving->id }}">

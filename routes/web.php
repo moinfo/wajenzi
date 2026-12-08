@@ -860,6 +860,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/purchase_orders/site-report', [App\Http\Controllers\SiteReportController::class, 'index'])->name('purchase_orders.site_report');
     Route::get('/purchase_orders/site-report/export', [App\Http\Controllers\SiteReportController::class, 'export'])->name('purchase_orders.site_report.export');
     // Specific routes must come before the wildcard {document_type_id} route
+    Route::get('/purchase_order/{id}/pdf', [App\Http\Controllers\PurchaseController::class, 'pdf'])->name('purchase_order.pdf');
+    Route::post('/purchase_order/{id}/sent', [App\Http\Controllers\PurchaseController::class, 'markSent'])->name('purchase_order.sent');
+    Route::post('/purchase_order/{id}/receipt', [App\Http\Controllers\PurchaseController::class, 'storeSupplierReceipt'])->name('purchase_order.receipt');
+    Route::post('/purchase_order/{id}/delete', [App\Http\Controllers\PurchaseController::class, 'destroyOrder'])->name('purchase_order.delete');
     Route::get('/purchase_order/{id}/record_delivery', [App\Http\Controllers\PurchaseController::class, 'recordDelivery'])->name('purchase_order.record_delivery');
     Route::post('/purchase_order/{id}/store_delivery', [App\Http\Controllers\PurchaseController::class, 'storeDelivery'])->name('purchase_order.store_delivery');
     Route::get('/purchase_order/{id}/record_payment', [App\Http\Controllers\PurchaseController::class, 'recordPayment'])->name('purchase_order.record_payment');
@@ -882,6 +886,7 @@ Route::middleware(['auth'])->group(function () {
     Route::match(['get', 'post'], '/material_inspections', [App\Http\Controllers\MaterialInspectionController::class, 'index'])->name('material_inspections');
     Route::get('/material_inspection/create/{receiving_id}', [App\Http\Controllers\MaterialInspectionController::class, 'create'])->name('material_inspection.create');
     Route::post('/material_inspection/store', [App\Http\Controllers\MaterialInspectionController::class, 'store'])->name('material_inspection.store');
+    Route::get('/material_inspection/{id}/pdf', [App\Http\Controllers\MaterialInspectionController::class, 'pdf'])->name('material_inspection.pdf');
     Route::match(['get', 'post'], '/material_inspection/{id}/{document_type_id}', [App\Http\Controllers\MaterialInspectionController::class, 'inspection'])->name('material_inspection');
     Route::post('/material_inspection/{inspection}/submit', [App\Http\Controllers\MaterialInspectionController::class, 'submit'])->name('material_inspection.submit');
     Route::post('/material_inspection/{inspection}/approve', [App\Http\Controllers\MaterialInspectionController::class, 'approve'])->name('material_inspection.approve');
@@ -976,6 +981,7 @@ Route::middleware(['auth'])->group(function () {
 
 //    Route::put('/profile', 'SettingsController@users')->name('profile.update');
     Route::match(['get', 'post'], '/profile', [App\Http\Controllers\UserController::class, 'update_profile'])->name('profile.update');
+    Route::post('/profile/signature', [App\Http\Controllers\UserController::class, 'store_signature'])->name('profile.signature');
     Route::match(['get', 'post'], '/profile/password', [App\Http\Controllers\UserController::class, 'update_password'])->name('profile.password.update');
 
     // Billing System Routes

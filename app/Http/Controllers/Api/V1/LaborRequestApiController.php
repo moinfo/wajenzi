@@ -340,6 +340,13 @@ class LaborRequestApiController extends Controller
 
             $laborRequest = LaborRequest::findOrFail($id);
 
+            if (!$laborRequest->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to approve this labor request at the current step.',
+                ], 403);
+            }
+
             // If an override amount is supplied, persist it first so the model's
             // onApprovalCompleted() hook keeps it — that hook only falls back to
             // negotiated_amount ?? proposed_amount when approved_amount is null.
@@ -392,6 +399,13 @@ class LaborRequestApiController extends Controller
             ]);
 
             $laborRequest = LaborRequest::findOrFail($id);
+
+            if (!$laborRequest->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to reject this labor request at the current step.',
+                ], 403);
+            }
 
             $reason = $validated['rejection_reason'] ?? $validated['comment'];
 

@@ -69,7 +69,7 @@ class ProcurementController extends Controller
                 'quotation_count' => $comparison->quotation_count,
                 'prepared_by_name' => $comparison->preparedBy?->name,
                 'created_at' => $comparison->created_at?->toISOString(),
-                'can_create_purchase' => $comparison->isApproved() && !$comparison->purchases()->exists(),
+                'can_create_purchase' => $comparison->isApproved() && !$comparison->purchases()->where('status', '!=', 'REJECTED')->exists(),
             ]);
 
         return response()->json([
@@ -147,7 +147,7 @@ class ProcurementController extends Controller
                     'name' => $comparison->approvedBy?->name,
                 ],
                 'approved_date' => $comparison->approved_date?->toISOString(),
-                'can_create_purchase' => $comparison->isApproved() && !$comparison->purchases()->exists(),
+                'can_create_purchase' => $comparison->isApproved() && !$comparison->purchases()->where('status', '!=', 'REJECTED')->exists(),
                 'quotations' => $quotations,
             ],
         ]);

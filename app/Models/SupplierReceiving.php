@@ -170,14 +170,20 @@ class SupplierReceiving extends Model
         return $this->inspections()->exists();
     }
 
+    // A rejected inspection can be redone
+    public function activeInspections()
+    {
+        return $this->inspections()->where('status', '!=', 'rejected');
+    }
+
     public function isInspected(): bool
     {
-        return $this->status === 'inspected';
+        return strtolower((string) $this->status) === 'inspected';
     }
 
     public function needsInspection(): bool
     {
-        return in_array($this->status, ['pending', 'received']) && !$this->hasInspection();
+        return in_array(strtolower((string) $this->status), ['pending', 'received']) && !$this->activeInspections()->exists();
     }
 
     // Condition badge helper
@@ -269,7 +275,7 @@ class SupplierReceiving extends Model
     public function scopePendingInspection($query)
     {
         return $query->whereIn('status', ['pending', 'received'])
-            ->whereDoesntHave('inspections');
+            ->whereDoesntHave('inspections', fn($q) => $q->where('status', '!=', 'rejected'));
     }
 
     public function scopeInspected($query)

@@ -160,6 +160,7 @@ class SupplierQuotationController extends Controller
     {
         $request->validate([
             'material_request_id' => 'required|exists:project_material_requests,id',
+            'file' => 'required|file|mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png|max:10240',
             'supplier_id' => 'required|exists:suppliers,id',
             'quotation_date' => 'required|date',
             'items' => 'required|array|min:1',
@@ -230,6 +231,7 @@ class SupplierQuotationController extends Controller
         $quotation = SupplierQuotation::findOrFail($id);
 
         $request->validate([
+            'file' => ($quotation->file ? 'nullable' : 'required') . '|file|mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png|max:10240',
             'supplier_id' => 'required|exists:suppliers,id',
             'quotation_date' => 'required|date',
             'items' => 'required|array|min:1',

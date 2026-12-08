@@ -12,10 +12,92 @@ use RingleSoft\LaravelProcessApproval\Contracts\ApprovableModel;
 use RingleSoft\LaravelProcessApproval\ProcessApproval;
 use RingleSoft\LaravelProcessApproval\Traits\Approvable;
 use App\Models\Concerns\CascadesApprovalRecords;
+use App\Models\Concerns\NotifiesFinance;
 
 class Purchase extends Model implements ApprovableModel
 {
-    use HasFactory, Approvable, CascadesApprovalRecords;
+    use HasFactory, Approvable, CascadesApprovalRecords, NotifiesFinance;
+
+    // Registered before the traits boot, so a refused delete keeps the approval records
+    protected static function booting(): void
+    {
+        static::deleting(function (Purchase $purchase) {
+            return !auth()->check() || $purchase->canBeDeletedBy(auth()->user());
+        });
+    }
+
+    // A procurement PO can go while unpaid and undelivered. Once approved only the MD
+    // or administrator may remove it; before that its creator or a permitted user.
+    public function canBeDeletedBy(User $user): bool
+    {
+        if (!$this->isProcurementLinked()) {
+            return true;
+        }
+
+        if (filled($this->payment_status) || $this->receivings()->exists()) {
+            return false;
+        }
+
+        if (strtoupper((string) $this->status) === 'APPROVED') {
+            return $user->hasRole('Managing Director') || $user->hasRole('System Administrator');
+        }
+
+        return $this->create_by_id == $user->id || $user->can('Delete Purchases');
+    }
+
+    // Deletes the order and takes its quantities back off the BOQ
+    public function deleteWithRollback(): bool
+    {
+        return DB::transaction(function () {
+            $items = $this->purchaseItems()->with('boqItem')->whereNotNull('boq_item_id')->get();
+
+            if (!$this->delete()) {
+                return false;
+            }
+
+            foreach ($items as $item) {
+                $item->updateBoqItemQuantities();
+            }
+
+            return true;
+        });
+    }
+
+    public function sentToSupplierBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_to_supplier_by');
+    }
+
+    public function supplierReceiptUploadedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'supplier_receipt_uploaded_by');
+    }
+
+    public function awaitingSupplierReceipt(): bool
+    {
+        return $this->isProcurementLinked() && $this->supplier_receipt_required && blank($this->supplier_receipt);
+    }
+
+    public function markSentToSupplier(): void
+    {
+        $this->update(['sent_to_supplier_at' => now(), 'sent_to_supplier_by' => auth()->id()]);
+    }
+
+    public function handReceiptToFinance(string $path): void
+    {
+        $this->update([
+            'supplier_receipt' => $path,
+            'supplier_receipt_uploaded_at' => now(),
+            'supplier_receipt_uploaded_by' => auth()->id(),
+        ]);
+
+        $this->notifyFinance(
+            'Supplier Receipt Received',
+            'Procurement sent the receipt for ' . ($this->document_number ?? 'PO-' . $this->id) . " ({$this->supplier?->name}, " . number_format($this->total_amount, 0) . ').',
+            "purchase_order/{$this->id}/0",
+            $this->id
+        );
+    }
 
     public static function getTotalAdjustmentExpenses($start_date, $end_date)
     {
@@ -66,6 +148,15 @@ class Purchase extends Model implements ApprovableModel
         // Finance payment fields
         'payment_status', 'payment_date', 'payment_reference',
         'payment_attachment', 'payment_note', 'payment_uploaded_by',
+        // Supplier handover
+        'sent_to_supplier_at', 'sent_to_supplier_by', 'supplier_receipt',
+        'supplier_receipt_uploaded_at', 'supplier_receipt_uploaded_by',
+    ];
+
+    protected $casts = [
+        'sent_to_supplier_at' => 'datetime',
+        'supplier_receipt_uploaded_at' => 'datetime',
+        'supplier_receipt_required' => 'boolean',
     ];
 
     public function paymentUploadedBy(): BelongsTo
@@ -155,6 +246,16 @@ class Purchase extends Model implements ApprovableModel
         // Update BOQ item quantities for purchase items
         foreach ($this->purchaseItems as $item) {
             $item->updateBoqItemQuantities();
+        }
+
+        if ($this->isProcurementLinked()) {
+            $this->notifyRole(
+                'Procurement Officer',
+                'Send Purchase Order to Supplier',
+                ($this->document_number ?? 'PO-' . $this->id) . ' is approved. Send it to the supplier, then give Finance the receipt.',
+                "purchase_order/{$this->id}/0",
+                $this->id
+            );
         }
 
         return true;

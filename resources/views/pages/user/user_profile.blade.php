@@ -5,6 +5,7 @@
 
     <!-- Main Content -->
     <div class="content">
+        <x-signature_required />
         <!-- User Profile -->
         <div class="block">
             <div class="block-header block-header-default">

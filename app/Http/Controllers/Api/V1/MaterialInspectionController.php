@@ -162,7 +162,7 @@ class MaterialInspectionController extends Controller
             ])->findOrFail($receivingId);
 
             // One inspection per receiving (web redirects to the existing one).
-            $existing = $receiving->inspections()->first();
+            $existing = $receiving->activeInspections()->first();
 
             $boqItems = collect();
             if ($receiving->purchase) {
@@ -247,8 +247,12 @@ class MaterialInspectionController extends Controller
 
             $receiving = SupplierReceiving::findOrFail($validated['supplier_receiving_id']);
 
+            if (blank($request->user()->file)) {
+                return response()->json(['success' => false, 'message' => MaterialInspection::SIGNATURE_REQUIRED], 422);
+            }
+
             // One inspection per receiving.
-            $existing = $receiving->inspections()->first();
+            $existing = $receiving->activeInspections()->first();
             if ($existing) {
                 return response()->json([
                     'success' => false,
@@ -337,6 +341,10 @@ class MaterialInspectionController extends Controller
                     'success' => false,
                     'message' => 'You are not allowed to approve this inspection at the current step.',
                 ], 403);
+            }
+
+            if (blank($request->user()->file)) {
+                return response()->json(['success' => false, 'message' => MaterialInspection::SIGNATURE_REQUIRED], 422);
             }
 
             $ok = $inspection->approve($request->input('comment'), $request->user());

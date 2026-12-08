@@ -82,7 +82,7 @@
                                     </td>
                                     <td class="text-center">
                                         <span class="badge badge-{{ $receiving->status_badge_class }}">
-                                            {{ ucfirst($receiving->status ?? 'pending') }}
+                                            {{ ucfirst(strtolower($receiving->status ?? 'pending')) }}
                                         </span>
                                     </td>
                                     <td class="text-center">

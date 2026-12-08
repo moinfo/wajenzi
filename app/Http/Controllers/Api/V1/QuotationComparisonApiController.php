@@ -226,6 +226,13 @@ class QuotationComparisonApiController extends Controller
         try {
             $comparison = QuotationComparison::findOrFail($id);
 
+            if (!$comparison->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to approve this comparison at the current step.',
+                ], 403);
+            }
+
             $ok = $comparison->approve($request->input('comment'));
 
             if ($ok === false) {
@@ -261,6 +268,13 @@ class QuotationComparisonApiController extends Controller
             $request->validate(['reason' => 'required|string|max:500']);
 
             $comparison = QuotationComparison::findOrFail($id);
+
+            if (!$comparison->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to reject this comparison at the current step.',
+                ], 403);
+            }
             $ok = $comparison->reject($request->reason);
 
             if ($ok === false) {
@@ -306,7 +320,7 @@ class QuotationComparisonApiController extends Controller
                 ], 422);
             }
 
-            if ($comparison->purchases()->exists()) {
+            if ($comparison->purchases()->where('status', '!=', 'REJECTED')->exists()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'A purchase order already exists for this comparison.',

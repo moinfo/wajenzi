@@ -66,6 +66,13 @@ class QuotationComparison extends Model implements ApprovableModel
                 'status' => ApprovalStatusEnum::SUBMITTED->value,
                 'creator_id' => Auth::id(),
             ]);
+
+            // These are submitted on creation, so submit() never announces them
+            try {
+                \RingleSoft\LaravelProcessApproval\Events\ProcessSubmittedEvent::dispatch($model);
+            } catch (\Throwable $e) {
+                \Log::warning('Approval notification failed for ' . class_basename($model) . " {$model->id}: " . $e->getMessage());
+            }
         });
     }
 

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +16,12 @@ use App\Models\Concerns\CascadesApprovalRecords;
 
 class MaterialInspection extends Model implements ApprovableModel
 {
-    use HasFactory, Approvable, CascadesApprovalRecords;
+    use HasFactory, CascadesApprovalRecords;
+    use Approvable {
+        approve as protected approveStep;
+    }
+
+    public const SIGNATURE_REQUIRED = 'Upload your signature on your profile page before signing inspections.';
 
     // Disable auto-incrementing (table has manual ID management)
     public $incrementing = false;
@@ -61,9 +68,13 @@ class MaterialInspection extends Model implements ApprovableModel
         parent::boot();
 
         static::creating(function ($model) {
-            // Workaround for tables without auto_increment
+            // Skip ids still held by approval records of deleted inspections,
+            // otherwise the new one inherits them and cannot be submitted
             if (empty($model->id)) {
-                $model->id = (self::max('id') ?? 0) + 1;
+                $used = DB::table('process_approval_statuses')
+                    ->where('approvable_type', $model->getMorphClass())
+                    ->max('approvable_id');
+                $model->id = max((int) self::max('id'), (int) $used) + 1;
             }
             if (empty($model->inspection_number)) {
                 $model->inspection_number = self::generateInspectionNumber();
@@ -73,6 +84,10 @@ class MaterialInspection extends Model implements ApprovableModel
             }
             if (empty($model->inspector_id)) {
                 $model->inspector_id = auth()->id();
+            }
+            // Keep the signature the inspector had when signing
+            if (empty($model->inspector_signature)) {
+                $model->inspector_signature = User::find($model->inspector_id)?->file;
             }
         });
 
@@ -177,11 +192,63 @@ class MaterialInspection extends Model implements ApprovableModel
         return $this->overall_result === 'conditional';
     }
 
+    // Every approval is a signature on the inspection form
+    public function approve($comment = null, ?Authenticatable $user = null): \RingleSoft\LaravelProcessApproval\Models\ProcessApproval|bool|RedirectResponse
+    {
+        $signer = $user ?? auth()->user();
+
+        if (blank($signer?->file)) {
+            throw new \DomainException(self::SIGNATURE_REQUIRED);
+        }
+
+        return $this->approveStep($comment, $user);
+    }
+
+    /** Rows for the signature table: the inspector, then each approval step. */
+    public function signatureRows(): array
+    {
+        $rows = [[
+            'role' => 'Inspected by',
+            'name' => $this->inspector?->name,
+            'date' => $this->inspection_date?->format('d M Y'),
+            'signature' => self::signatureDataUri($this->inspector_signature ?: $this->inspector?->file),
+        ]];
+
+        $approved = $this->approvals()->with('user')->where('approval_action', 'Approved')->get()
+            ->keyBy('process_approval_flow_step_id');
+        $steps = collect($this->approvalStatus?->steps ?? []);
+
+        foreach ($steps as $index => $step) {
+            $approval = $approved->get($step['id']);
+            $stored = $index === $steps->count() - 1 ? $this->verifier_signature : null;
+
+            $rows[] = [
+                'role' => $step['role_name'] ?? 'Approver',
+                'name' => $approval?->user?->name,
+                'date' => $approval?->created_at?->format('d M Y'),
+                'signature' => $approval ? self::signatureDataUri($stored ?: $approval->user?->file) : null,
+            ];
+        }
+
+        return $rows;
+    }
+
+    // Signature files live outside the project folder, so the PDF gets them inline
+    private static function signatureDataUri(?string $path): ?string
+    {
+        $file = $path ? public_path(ltrim($path, '/')) : null;
+
+        return $file && is_file($file)
+            ? 'data:' . mime_content_type($file) . ';base64,' . base64_encode(file_get_contents($file))
+            : null;
+    }
+
     // Approvable interface implementation
     public function onApprovalCompleted(ProcessApproval|\RingleSoft\LaravelProcessApproval\Models\ProcessApproval $approval): bool
     {
         $this->status = 'APPROVED';
         $this->verifier_id = auth()->id();
+        $this->verifier_signature = auth()->user()?->file;
         $this->save();
 
         // Update stock if not already updated

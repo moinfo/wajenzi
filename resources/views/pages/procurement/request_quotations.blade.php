@@ -1,6 +1,13 @@
 @extends('layouts.backend')
 
 @section('content')
+    @if($errors->any())
+        <div class="alert alert-danger">
+            @foreach($errors->all() as $error)
+                <div>{{ $error }}</div>
+            @endforeach
+        </div>
+    @endif
 <div class="container-fluid">
     <div class="content">
         <div class="content-heading">
@@ -11,7 +18,7 @@
                 </a>
                 @php $hasSelected = $quotations->contains('status', 'selected'); @endphp
                 @if($hasSelected && ($approvedComparison ?? null))
-                    @if(!$approvedComparison->purchases()->exists())
+                    @if(!$approvedComparison->purchases()->where('status', '!=', 'REJECTED')->exists())
                         <a href="{{ route('quotation_comparison.create_purchase', $approvedComparison->id) }}"
                             class="btn btn-rounded btn-primary min-width-125 mb-10"
                             onclick="return confirm('Create purchase order from the approved comparison?')">
@@ -315,9 +322,9 @@
                         </div>
                         <div class="col-sm-4">
                             <div class="form-group">
-                                <label class="control-label">Quotation Document</label>
+                                <label class="control-label required">Quotation Document</label>
                                 <input type="file" class="form-control" name="file"
-                                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png">
+                                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" id="input-quotation-file" required>
                             </div>
                         </div>
                         <div class="col-sm-4">
@@ -351,6 +358,7 @@
             'payment_terms' => $q->payment_terms,
             'vat_amount' => $q->vat_amount,
             'notes' => $q->notes,
+            'has_file' => (bool) $q->file,
             'items' => $q->items->keyBy('material_request_item_id')->map(function($item) {
                 return ['unit_price' => $item->unit_price];
             }),
@@ -368,6 +376,8 @@
 
         // Reset form
         form[0].reset();
+        // An edit keeps the document already attached
+        $('#input-quotation-file').prop('required', !(isEdit && quotationsData[quotationId] && quotationsData[quotationId].has_file));
         form.find('.item-unit-price').val('');
         form.find('.item-line-total').text('0.00');
         $('#subtotal-display').text('0.00');

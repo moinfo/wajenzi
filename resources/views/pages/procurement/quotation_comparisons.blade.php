@@ -91,7 +91,7 @@
                                                 class="btn btn-sm btn-success" title="View">
                                                 <i class="fa fa-eye"></i>
                                             </a>
-                                            @if($comparison->isApproved() && !$comparison->purchases()->exists())
+                                            @if($comparison->isApproved() && !$comparison->purchases()->where('status', '!=', 'REJECTED')->exists())
                                                 <a href="{{ route('quotation_comparison.create_purchase', $comparison->id) }}"
                                                     class="btn btn-sm btn-primary" title="Create Purchase Order"
                                                     onclick="return confirm('Create purchase order from this comparison?')">
