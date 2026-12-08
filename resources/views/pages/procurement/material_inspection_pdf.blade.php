@@ -52,18 +52,15 @@
     @endif
 
     <div class="signatures">
-        <h3>Signatures</h3>
+        <h3>Inspected by</h3>
         <table>
-            <tr><th style="width: 24%;">Role</th><th style="width: 32%;">Name</th><th style="width: 16%;">Date</th><th>Signature</th></tr>
-            @foreach($signatures as $row)
-                <tr>
-                    <td>{{ $row['role'] }}</td>
-                    <td>{{ $row['name'] }}</td>
-                    <td>{{ $row['date'] }}</td>
-                    <td>@if($row['signature'])<img src="{{ $row['signature'] }}" alt="signature">@endif</td>
-                </tr>
-            @endforeach
-            <tr><td>Supplier / Driver</td><td></td><td></td><td></td></tr>
+            <tr><th style="width: 32%;">Name</th><th style="width: 26%;">Title</th><th style="width: 16%;">Date</th><th>Signature</th></tr>
+            <tr>
+                <td>{{ $inspector['name'] }}</td>
+                <td>{{ $inspector['title'] }}</td>
+                <td>{{ $inspector['date'] }}</td>
+                <td>@if($inspector['signature'])<img src="{{ $inspector['signature'] }}" alt="signature">@endif</td>
+            </tr>
         </table>
     </div>
 </body>

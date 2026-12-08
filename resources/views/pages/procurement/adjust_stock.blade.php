@@ -3,9 +3,9 @@
 @section('content')
 <div class="container-fluid">
     <div class="content">
-        <div class="content-heading">Adjust Stock — {{ $project->name }}
+        <div class="content-heading">Adjust Stock — {{ $site->name }}
             <div class="float-right">
-                <a href="{{ route('stock_register', $project->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
+                <a href="{{ route('stock_register', $site->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
                     <i class="fa fa-arrow-left"></i> Stock Register
                 </a>
             </div>
@@ -36,11 +36,11 @@
                             </tr>
                             <tr>
                                 <th>Description</th>
-                                <td>{{ $inventory->boqItem?->description ?? '-' }}</td>
+                                <td>{{ $inventory->boqItem?->description ?? $inventory->material?->name ?? '-' }}</td>
                             </tr>
                             <tr>
                                 <th>Unit</th>
-                                <td>{{ $inventory->boqItem?->unit ?? '-' }}</td>
+                                <td>{{ $inventory->boqItem?->unit ?? $inventory->material?->unit ?? '-' }}</td>
                             </tr>
                             <tr>
                                 <th>Qty Received (Total)</th>
@@ -63,7 +63,7 @@
                     </div>
                 </div>
 
-                <form method="post" action="{{ route('stock_register.adjust.store', [$project->id, $inventory->id]) }}">
+                <form method="post" action="{{ route('stock_register.adjust.store', [$site->id, $inventory->id]) }}">
                     @csrf
                     <div class="row">
                         <div class="col-md-4">
@@ -89,7 +89,7 @@
                         <button type="submit" class="btn btn-warning">
                             <i class="fa fa-sliders-h"></i> Submit Adjustment
                         </button>
-                        <a href="{{ route('stock_register', $project->id) }}" class="btn btn-secondary ml-2">Cancel</a>
+                        <a href="{{ route('stock_register', $site->id) }}" class="btn btn-secondary ml-2">Cancel</a>
                     </div>
                 </form>
             </div>

@@ -248,7 +248,7 @@ class MaterialInspectionController extends Controller
 
         return \Barryvdh\DomPDF\Facade\Pdf::loadView('pages.procurement.material_inspection_pdf', [
             'inspection' => $inspection,
-            'signatures' => $inspection->signatureRows(),
+            'inspector' => $inspection->inspectorBlock(),
         ])->setPaper('A4')->download($inspection->inspection_number . '.pdf');
     }
 

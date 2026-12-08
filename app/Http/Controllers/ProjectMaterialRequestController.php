@@ -66,7 +66,7 @@ class ProjectMaterialRequestController extends Controller
             'request' => $materialRequest,
             'document_id' => $id,
             'approval_document_type_id' => $document_type_id,
-            'page_name' => 'Material Request',
+            'page_name' => 'Material Purchase Request',
             'approval_data_name' => $materialRequest->request_number,
             'details' => $details,
             'model' => 'ProjectMaterialRequest',
@@ -86,6 +86,7 @@ class ProjectMaterialRequestController extends Controller
             'items.*.unit' => 'required|string',
             'required_date' => 'required|date',
             'priority' => 'required|in:low,medium,high,urgent',
+            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
         ]);
 
         // Each item must have either a BOQ item or a custom description
@@ -127,7 +128,9 @@ class ProjectMaterialRequestController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request) {
+        $attachment = $request->file('attachment')?->store('material_requests', 'public');
+
+        DB::transaction(function () use ($request, $attachment) {
             $materialRequest = ProjectMaterialRequest::create([
                 'project_id' => $request->project_id,
                 'site_id' => $request->site_id,
@@ -135,6 +138,7 @@ class ProjectMaterialRequestController extends Controller
                 'status' => 'pending',
                 'required_date' => $request->required_date,
                 'purpose' => $request->purpose,
+                'attachment' => $attachment,
                 'priority' => $request->priority,
             ]);
 
@@ -168,9 +172,12 @@ class ProjectMaterialRequestController extends Controller
             return back()->with('error', 'Cannot edit quantities on an approved request.');
         }
 
+        abort_unless($materialRequest->canBeApprovedBy(auth()->user()), 403, 'Only the current approver can change quantities.');
+
         $request->validate([
             'quantities' => 'required|array',
             'quantities.*' => 'required|numeric|min:0.01',
+            'comment' => 'nullable|string|max:500',
         ]);
 
         foreach ($request->quantities as $itemId => $qty) {
@@ -183,6 +190,13 @@ class ProjectMaterialRequestController extends Controller
             }
         }
 
-        return back()->with('success', 'Quantities updated successfully.');
+        if ($request->boolean('submit_to_md') && $materialRequest->awaitingProcurement()) {
+            $materialRequest->approve($request->comment ?: 'Submitted to Managing Director', auth()->user());
+            $this->notify('Quantities saved and submitted to the Managing Director.', 'Submitted', 'success');
+            return back();
+        }
+
+        $this->notify('Quantities updated successfully.', 'Success', 'success');
+        return back();
     }
 }

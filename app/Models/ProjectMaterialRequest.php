@@ -31,6 +31,7 @@ class ProjectMaterialRequest extends Model implements ApprovableModel
         'status',
         'required_date',
         'purpose',
+        'attachment',
         'priority',
         'requested_date',
         'approved_date'
@@ -169,6 +170,25 @@ class ProjectMaterialRequest extends Model implements ApprovableModel
     public function canBeQuoted(): bool
     {
         return in_array($this->status, ['approved', 'APPROVED']);
+    }
+
+    // Procurement's turn: they set the quantities and send the request on from the page itself
+    public function awaitingProcurement(): bool
+    {
+        return $this->isPending() && $this->isSubmitted()
+            && $this->nextApprovalStep()?->role?->name === 'Procurement Officer';
+    }
+
+    public function getStageLabelAttribute(): ?string
+    {
+        if (!$this->isPending() || !$this->isSubmitted()) {
+            return null;
+        }
+
+        $next = $this->nextApprovalStep()?->role?->name;
+        $sent = $this->approvals->where('approval_action', 'Approved')->sortBy('id')->last();
+
+        return ($sent ? "Submitted by {$sent->approver_name} · " : '') . ($next ? "Waiting for {$next}" : '');
     }
 
     // Approvable interface implementation

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Models\ProjectMaterialInventory;
 use App\Models\ProjectMaterialMovement;
+use App\Models\Site;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -50,23 +51,30 @@ class ProjectMaterialInventoryController extends Controller
     }
 
     /**
-     * Project selector page — menu entry point.
+     * Site selector page — menu entry point.
      */
-    public function selectProject()
+    public function selectSite()
     {
-        $projects = Project::whereHas('boqs')->orderBy('project_name')->get();
+        $counts = ProjectMaterialInventory::selectRaw('COALESCE(site_id, 0) as site, COUNT(*) as items')
+            ->groupByRaw('COALESCE(site_id, 0)')
+            ->pluck('items', 'site');
 
-        return view('pages.procurement.stock_register_select', compact('projects'));
+        $sites = Site::orderBy('name')->get(['id', 'name', 'location']);
+        if ($counts->has(0)) {
+            $sites->push($this->site(0));
+        }
+
+        return view('pages.procurement.stock_register_select', compact('sites', 'counts'));
     }
 
     /**
-     * Stock register for a single project.
+     * Stock register for a single site.
      */
-    public function stockRegister($projectId)
+    public function stockRegister($siteId)
     {
-        $project = Project::findOrFail($projectId);
+        $site = $this->site($siteId);
 
-        $inventories = ProjectMaterialInventory::forProject($projectId)
+        $inventories = ProjectMaterialInventory::forSite($siteId)
             ->with(['boqItem', 'material'])
             ->get();
 
@@ -77,18 +85,19 @@ class ProjectMaterialInventoryController extends Controller
             'out_of_stock' => $inventories->filter(fn ($i) => $i->stock_status === 'out_of_stock')->count(),
         ];
 
-        return view('pages.procurement.stock_register', compact('project', 'inventories', 'stats'));
+        return view('pages.procurement.stock_register', compact('site', 'inventories', 'stats'));
     }
 
     /**
-     * Material movements history for a project.
+     * Material movements history for a site.
      */
-    public function movements(Request $request, $projectId)
+    public function movements(Request $request, $siteId)
     {
-        $project = Project::findOrFail($projectId);
+        $site = $this->site($siteId);
 
-        $query = ProjectMaterialMovement::forProject($projectId)
-            ->with(['boqItem', 'inventory', 'performedBy'])
+        $query = ProjectMaterialMovement::forSite($siteId)
+            ->with(['boqItem', 'inventory.material', 'performedBy'])
+            ->when($request->input('inventory_id'), fn ($q, $id) => $q->where('inventory_id', $id))
             ->orderBy('movement_date', 'desc')
             ->orderBy('id', 'desc');
 
@@ -106,31 +115,31 @@ class ProjectMaterialInventoryController extends Controller
         $movementType  = $request->input('movement_type', '');
 
         return view('pages.procurement.stock_movements', compact(
-            'project', 'movements', 'startDate', 'endDate', 'movementType'
+            'site', 'movements', 'startDate', 'endDate', 'movementType'
         ));
     }
 
     /**
      * Show the issue-materials form.
      */
-    public function issueForm($projectId)
+    public function issueForm($siteId)
     {
-        $project = Project::findOrFail($projectId);
+        $site = $this->site($siteId);
 
-        $inventories = ProjectMaterialInventory::forProject($projectId)
+        $inventories = ProjectMaterialInventory::forSite($siteId)
             ->inStock()
-            ->with('boqItem')
+            ->with(['boqItem', 'material'])
             ->get();
 
-        return view('pages.procurement.issue_materials', compact('project', 'inventories'));
+        return view('pages.procurement.issue_materials', compact('site', 'inventories'));
     }
 
     /**
      * Process material issue.
      */
-    public function storeIssue(Request $request, $projectId)
+    public function storeIssue(Request $request, $siteId)
     {
-        $project = Project::findOrFail($projectId);
+        $this->site($siteId);
 
         $request->validate([
             'items'              => 'required|array|min:1',
@@ -140,51 +149,51 @@ class ProjectMaterialInventoryController extends Controller
             'items.*.notes'      => 'nullable|string|max:500',
         ]);
 
-        DB::transaction(function () use ($request, $projectId) {
+        DB::transaction(function () use ($request, $siteId) {
             foreach ($request->items as $item) {
-                $inventory = ProjectMaterialInventory::findOrFail($item['inventory_id']);
+                $inventory = ProjectMaterialInventory::forSite($siteId)->findOrFail($item['inventory_id']);
 
                 if ($item['quantity'] > $inventory->quantity_available) {
-                    abort(422, "Cannot issue {$item['quantity']} — only {$inventory->quantity_available} available for {$inventory->boqItem?->description}.");
+                    $name = $inventory->boqItem?->description ?? $inventory->material?->name;
+                    abort(422, "Cannot issue {$item['quantity']} — only {$inventory->quantity_available} available for {$name}.");
                 }
 
                 ProjectMaterialMovement::createIssue(
-                    $projectId,
+                    $inventory->project_id,
                     $inventory->boq_item_id,
                     (float) $item['quantity'],
-                    $inventory->boqItem?->unit,
+                    $inventory->boqItem?->unit ?? $inventory->material?->unit,
                     $item['notes'] ?? null,
                     $item['location'] ?? null,
+                    $inventory->id,
                 );
             }
         });
 
         return redirect()
-            ->route('stock_register', $projectId)
+            ->route('stock_register', $siteId)
             ->with('success', 'Materials issued successfully.');
     }
 
     /**
      * Show the stock adjustment form for one inventory item.
      */
-    public function adjustForm($projectId, $inventoryId)
+    public function adjustForm($siteId, $inventoryId)
     {
-        $project   = Project::findOrFail($projectId);
-        $inventory = ProjectMaterialInventory::where('project_id', $projectId)
-            ->with('boqItem')
+        $site      = $this->site($siteId);
+        $inventory = ProjectMaterialInventory::forSite($siteId)
+            ->with(['boqItem', 'material'])
             ->findOrFail($inventoryId);
 
-        return view('pages.procurement.adjust_stock', compact('project', 'inventory'));
+        return view('pages.procurement.adjust_stock', compact('site', 'inventory'));
     }
 
     /**
      * Process a stock adjustment.
      */
-    public function storeAdjustment(Request $request, $projectId, $inventoryId)
+    public function storeAdjustment(Request $request, $siteId, $inventoryId)
     {
-        $project   = Project::findOrFail($projectId);
-        $inventory = ProjectMaterialInventory::where('project_id', $projectId)
-            ->findOrFail($inventoryId);
+        $inventory = ProjectMaterialInventory::forSite($siteId)->findOrFail($inventoryId);
 
         $request->validate([
             'new_quantity' => 'required|numeric|min:0',
@@ -194,17 +203,16 @@ class ProjectMaterialInventoryController extends Controller
         $inventory->adjust((float) $request->new_quantity, $request->reason);
 
         return redirect()
-            ->route('stock_register', $projectId)
+            ->route('stock_register', $siteId)
             ->with('success', 'Stock adjusted successfully.');
     }
 
     /**
      * Verify a material movement.
      */
-    public function verifyMovement($projectId, $movementId)
+    public function verifyMovement($siteId, $movementId)
     {
-        $movement = ProjectMaterialMovement::where('project_id', $projectId)
-            ->findOrFail($movementId);
+        $movement = ProjectMaterialMovement::forSite($siteId)->findOrFail($movementId);
 
         if ($movement->isVerified()) {
             return back()->with('info', 'Movement already verified.');
@@ -213,5 +221,10 @@ class ProjectMaterialInventoryController extends Controller
         $movement->verify();
 
         return back()->with('success', "Movement {$movement->movement_number} verified.");
+    }
+
+    private function site($id): Site
+    {
+        return $id ? Site::findOrFail($id) : (new Site())->forceFill(['id' => 0, 'name' => 'No site assigned']);
     }
 }

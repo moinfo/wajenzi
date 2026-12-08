@@ -903,14 +903,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/material_inspection/pending_receiving/{receiving}/delete', [App\Http\Controllers\MaterialInspectionController::class, 'destroyPendingReceiving'])->name('material_inspection.delete_receiving');
 
 // Site Stock Register Routes
-    Route::get('/stock_register', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'selectProject'])->name('stock_register_select');
-    Route::get('/stock_register/{project_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'stockRegister'])->name('stock_register');
-    Route::get('/stock_register/{project_id}/movements', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'movements'])->name('stock_register.movements');
-    Route::get('/stock_register/{project_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'issueForm'])->name('stock_register.issue');
-    Route::post('/stock_register/{project_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeIssue'])->name('stock_register.issue.store');
-    Route::get('/stock_register/{project_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'adjustForm'])->name('stock_register.adjust');
-    Route::post('/stock_register/{project_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeAdjustment'])->name('stock_register.adjust.store');
-    Route::post('/stock_register/{project_id}/movements/{movement_id}/verify', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'verifyMovement'])->name('stock_register.movement.verify');
+    Route::get('/stock_register', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'selectSite'])->name('stock_register_select');
+    Route::get('/stock_register/{site_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'stockRegister'])->name('stock_register');
+    Route::get('/stock_register/{site_id}/movements', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'movements'])->name('stock_register.movements');
+    Route::get('/stock_register/{site_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'issueForm'])->name('stock_register.issue');
+    Route::post('/stock_register/{site_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeIssue'])->name('stock_register.issue.store');
+    Route::get('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'adjustForm'])->name('stock_register.adjust');
+    Route::post('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeAdjustment'])->name('stock_register.adjust.store');
+    Route::post('/stock_register/{site_id}/movements/{movement_id}/verify', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'verifyMovement'])->name('stock_register.movement.verify');
 
 // Procurement - Site Paylog (daily payments: material + labour)
     Route::match(['get', 'post'], '/site-paylog', [App\Http\Controllers\SitePaylogController::class, 'index'])->name('site_paylog');

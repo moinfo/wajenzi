@@ -13,20 +13,20 @@
 
         <div class="block">
             <div class="block-header block-header-default">
-                <h3 class="block-title">Select a Project</h3>
+                <h3 class="block-title">Select a Site</h3>
             </div>
             <div class="block-content">
-                @if($projects->isEmpty())
-                    <p class="text-muted text-center py-4">No projects with a BOQ found.</p>
+                @if($sites->isEmpty())
+                    <p class="text-muted text-center py-4">No sites found.</p>
                 @else
                     <div class="row">
-                        @foreach($projects as $project)
+                        @foreach($sites as $site)
                             <div class="col-md-4 col-lg-3">
-                                <a href="{{ route('stock_register', $project->id) }}" class="block block-rounded block-link-shadow text-center">
+                                <a href="{{ route('stock_register', $site->id) }}" class="block block-rounded block-link-shadow text-center">
                                     <div class="block-content block-content-full">
-                                        <i class="fa fa-warehouse fa-2x text-primary mb-2"></i>
-                                        <div class="font-w600">{{ $project->name }}</div>
-                                        <div class="font-size-sm text-muted">{{ $project->code ?? '' }}</div>
+                                        <i class="fa fa-warehouse fa-2x {{ $counts->get($site->id) ? 'text-primary' : 'text-muted' }} mb-2"></i>
+                                        <div class="font-w600">{{ $site->name }}</div>
+                                        <div class="font-size-sm text-muted">{{ $counts->get($site->id, 0) }} item(s) in stock register</div>
                                     </div>
                                 </a>
                             </div>

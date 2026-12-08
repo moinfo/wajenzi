@@ -3,9 +3,9 @@
 @section('content')
 <div class="container-fluid">
     <div class="content">
-        <div class="content-heading">Issue Materials — {{ $project->name }}
+        <div class="content-heading">Issue Materials — {{ $site->name }}
             <div class="float-right">
-                <a href="{{ route('stock_register', $project->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
+                <a href="{{ route('stock_register', $site->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
                     <i class="fa fa-arrow-left"></i> Stock Register
                 </a>
             </div>
@@ -26,7 +26,7 @@
                 <h3 class="block-title">Issue Materials to Site</h3>
             </div>
             <div class="block-content">
-                <form method="post" action="{{ route('stock_register.issue.store', $project->id) }}">
+                <form method="post" action="{{ route('stock_register.issue.store', $site->id) }}">
                     @csrf
 
                     <div class="table-responsive">
@@ -49,9 +49,9 @@
                                             @foreach($inventories as $inv)
                                                 <option value="{{ $inv->id }}"
                                                     data-available="{{ $inv->quantity_available }}"
-                                                    data-unit="{{ $inv->boqItem?->unit }}">
+                                                    data-unit="{{ $inv->boqItem?->unit ?? $inv->material?->unit }}">
                                                     {{ $inv->boqItem?->item_code }} — {{ Str::limit($inv->boqItem?->description ?? $inv->material?->name, 40) }}
-                                                    ({{ number_format($inv->quantity_available, 2) }} {{ $inv->boqItem?->unit }})
+                                                    ({{ number_format($inv->quantity_available, 2) }} {{ $inv->boqItem?->unit ?? $inv->material?->unit }})
                                                 </option>
                                             @endforeach
                                         </select>
@@ -89,7 +89,7 @@
                         <button type="submit" class="btn btn-primary">
                             <i class="fa fa-share"></i> Issue Materials
                         </button>
-                        <a href="{{ route('stock_register', $project->id) }}" class="btn btn-secondary ml-2">Cancel</a>
+                        <a href="{{ route('stock_register', $site->id) }}" class="btn btn-secondary ml-2">Cancel</a>
                     </div>
                 </form>
             </div>

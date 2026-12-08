@@ -19,9 +19,25 @@
             <!-- Request Details Card -->
             @include('approvals._payment_details', ['approval_data' => $approval_data, 'details' => $details])
 
+            @if($request->attachment)
+                <div class="mb-3">
+                    <a href="{{ asset('storage/' . $request->attachment) }}" target="_blank" class="btn btn-outline-primary">
+                        <i class="fa fa-paperclip"></i> View Attachment
+                    </a>
+                </div>
+            @endif
+
+            @if($request->stage_label)
+                <div class="alert alert-info"><i class="fa fa-info-circle"></i> {{ $request->stage_label }}</div>
+            @endif
+
             <!-- Request Items Table -->
             @if($request->items->count() > 0)
-            @php $isPending = strtoupper($request->status) !== 'APPROVED'; @endphp
+            @php
+                // Only whoever holds the current step may change quantities, up or down
+                $canEditQty = strtoupper($request->status) !== 'APPROVED' && $request->canBeApprovedBy(auth()->user());
+                $withProcurement = $canEditQty && $request->awaitingProcurement();
+            @endphp
             <div class="block">
                 <div class="block-header block-header-default">
                     <h3 class="block-title">Requested Items ({{ $request->items->count() }})</h3>
@@ -59,9 +75,8 @@
                                             {{ number_format($item->quantity_requested, 2) }}
                                         </td>
                                         <td style="padding: 6px 8px;" class="text-right">
-                                            @if($isPending)
+                                            @if($canEditQty)
                                                 <input type="number" step="0.01" min="0.01"
-                                                    max="{{ $item->quantity_requested }}"
                                                     name="quantities[{{ $item->id }}]"
                                                     value="{{ $item->quantity_approved ?? $item->quantity_requested }}"
                                                     class="form-control form-control-sm text-right" style="width: 100px; display: inline-block; font-size: 12px;">
@@ -74,11 +89,22 @@
                                 @endforeach
                             </tbody>
                         </table>
-                        @if($isPending)
+                        @if($canEditQty)
                             <div class="text-right" style="padding: 10px 15px;">
-                                <button type="submit" class="btn btn-sm btn-primary">
+                                @if($withProcurement)
+                                    <input type="text" name="comment" maxlength="500" class="form-control form-control-sm mb-2" placeholder="Comment for the Managing Director (optional)">
+                                @else
+                                    <small class="text-muted mr-2">Save any change before you approve.</small>
+                                @endif
+                                <button type="submit" class="btn btn-sm btn-outline-primary">
                                     <i class="fa fa-save"></i> Save Quantities
                                 </button>
+                                @if($withProcurement)
+                                    <button type="submit" name="submit_to_md" value="1" class="btn btn-sm btn-success"
+                                        onclick="return confirm('Submit these quantities to the Managing Director?')">
+                                        <i class="fa fa-paper-plane"></i> Submit to MD
+                                    </button>
+                                @endif
                             </div>
                         @endif
                     </form>

@@ -143,10 +143,12 @@
                                                     {{ __('ringlesoft::approvals.return') }}
                                                 </button>
                                             @endif
+                                            @unless($model instanceof \App\Models\ProjectMaterialRequest && $model->awaitingProcurement())
                                             <button class="btn btn-success" data-{{$bsVersionAttribute}}toggle="modal"
                                                     data-{{$bsVersionAttribute}}target="#modalApprove">
                                                 {{$model->isRejected() ? __('ringlesoft::approvals.re_approve') : ucfirst(__('ringlesoft::approvals.'. strtolower($nextApprovalStep->action)) ?? __('ringlesoft::approvals.approve'))}}
                                             </button>
+                                            @endunless
 
                                         </div>
                                     </div>

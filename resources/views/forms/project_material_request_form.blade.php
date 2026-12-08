@@ -3,7 +3,7 @@
     $selected_project_id = request('project_id') ?? ($object->project_id ?? null);
 @endphp
 <div class="block-content">
-    <form method="post" action="{{ route('project_material_request.bulk', ['project_id' => $selected_project_id ?? 0]) }}" id="single-request-form">
+    <form method="post" action="{{ route('project_material_request.bulk', ['project_id' => $selected_project_id ?? 0]) }}" id="single-request-form" enctype="multipart/form-data">
         @csrf
 
         {{-- ── Header fields (apply to the whole request) ─────────────────── --}}
@@ -65,6 +65,17 @@
                 <div class="form-group">
                     <label class="control-label">Purpose / Justification</label>
                     <input type="text" class="form-control" name="purpose" placeholder="Brief reason for this request">
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-sm-12">
+                <div class="form-group">
+                    <label class="control-label">Attachment</label>
+                    <input type="file" class="form-control" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                        onchange="if (this.files[0] && this.files[0].size > 5 * 1024 * 1024) { alert('The file is larger than 5MB.'); this.value = ''; }">
+                    <small class="text-muted">Optional. PDF, image, Word or Excel, up to 5MB.</small>
                 </div>
             </div>
         </div>

@@ -4,17 +4,24 @@
 @section('content')
     <div class="container-fluid">
         <div class="content">
-            <div class="content-heading">Material Requests
+            <div class="content-heading">Material Purchase Request
                 <div class="float-right">
                     @can('Add Material Request')
-                        <button type="button" onclick="loadFormModal('project_material_request_form', {className: 'ProjectMaterialRequest'}, 'Create Material Request', 'modal-lg');" class="btn btn-rounded min-width-125 mb-10 action-btn add-btn"><i class="si si-plus">&nbsp;</i>New Request</button>
+                        <button type="button" onclick="loadFormModal('project_material_request_form', {className: 'ProjectMaterialRequest'}, 'Create Material Purchase Request', 'modal-lg');" class="btn btn-rounded min-width-125 mb-10 action-btn add-btn"><i class="si si-plus">&nbsp;</i>New Request</button>
                     @endcan
                 </div>
             </div>
+            @if($errors->any())
+                <div class="alert alert-danger">
+                    @foreach($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
+                </div>
+            @endif
             <div>
                 <div class="block">
                     <div class="block-header block-header-default">
-                        <h3 class="block-title">All Material Requests</h3>
+                        <h3 class="block-title">All Material Purchase Requests</h3>
                     </div>
                     <div class="block-content">
                         <div class="row no-print m-t-10">
@@ -105,6 +112,11 @@
                                             <a href="{{ route('project_material_request', ['id' => $request->id, 'document_type_id' => 0]) }}">
                                                 {{ $request->request_number }}
                                             </a>
+                                            @if($request->attachment)
+                                                <a href="{{ asset('storage/' . $request->attachment) }}" target="_blank" title="View attachment" class="ml-1">
+                                                    <i class="fa fa-paperclip"></i>
+                                                </a>
+                                            @endif
                                         </td>
                                         <td>
                                             {{ $request->project->name ?? '-' }}
@@ -154,6 +166,9 @@
                                             <span class="badge badge-{{ $statusClass }} badge-pill" style="font-size: 0.9em; padding: 6px 10px;">
                                                 {{ $approvalStatus }}
                                             </span>
+                                            @if($request->stage_label)
+                                                <div style="font-size: 11px; color: #666;">{{ $request->stage_label }}</div>
+                                            @endif
                                         </td>
                                         <td>{{ $request->requester->name ?? '-' }}</td>
                                         <td class="text-center">

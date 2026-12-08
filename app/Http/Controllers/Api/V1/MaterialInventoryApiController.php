@@ -301,6 +301,7 @@ class MaterialInventoryApiController extends Controller
                         $inventory->boqItem?->unit,
                         $item['notes'] ?? null,
                         $item['location'] ?? null,
+                        $inventory->id,
                     );
                 }
             });

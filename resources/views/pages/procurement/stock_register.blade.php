@@ -3,10 +3,10 @@
 @section('content')
 <div class="container-fluid">
     <div class="content">
-        <div class="content-heading">Site Stock Register — {{ $project->name }}
+        <div class="content-heading">Site Stock Register — {{ $site->name }}
             <div class="float-right">
                 <a href="{{ route('stock_register_select') }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
-                    <i class="fa fa-arrow-left"></i> Projects
+                    <i class="fa fa-arrow-left"></i> Sites
                 </a>
                 <a href="{{ route('procurement_dashboard') }}" class="btn btn-rounded btn-outline-info min-width-100 mb-10">
                     <i class="si si-graph"></i> Dashboard
@@ -61,10 +61,10 @@
             <div class="block-header block-header-default">
                 <h3 class="block-title">Inventory</h3>
                 <div class="block-options">
-                    <a href="{{ route('stock_register.issue', $project->id) }}" class="btn btn-sm btn-primary">
+                    <a href="{{ route('stock_register.issue', $site->id) }}" class="btn btn-sm btn-primary">
                         <i class="fa fa-share"></i> Issue Materials
                     </a>
-                    <a href="{{ route('stock_register.movements', $project->id) }}" class="btn btn-sm btn-info ml-1">
+                    <a href="{{ route('stock_register.movements', $site->id) }}" class="btn btn-sm btn-info ml-1">
                         <i class="fa fa-history"></i> Movements
                     </a>
                 </div>
@@ -99,7 +99,7 @@
                                     <td class="text-center">{{ $loop->iteration }}</td>
                                     <td><strong>{{ $inv->boqItem?->item_code ?? '-' }}</strong></td>
                                     <td>{{ Str::limit($inv->boqItem?->description ?? $inv->material?->name ?? '-', 50) }}</td>
-                                    <td class="text-center">{{ $inv->boqItem?->unit ?? '-' }}</td>
+                                    <td class="text-center">{{ $inv->boqItem?->unit ?? $inv->material?->unit ?? '-' }}</td>
                                     <td class="text-right">{{ number_format($inv->quantity, 2) }}</td>
                                     <td class="text-right">{{ number_format($inv->quantity_used, 2) }}</td>
                                     <td class="text-right">
@@ -113,11 +113,11 @@
                                     </td>
                                     <td class="text-center">
                                         <div class="btn-group">
-                                            <a href="{{ route('stock_register.adjust', [$project->id, $inv->id]) }}"
+                                            <a href="{{ route('stock_register.adjust', [$site->id, $inv->id]) }}"
                                                 class="btn btn-sm btn-warning" title="Adjust Stock">
                                                 <i class="fa fa-sliders-h"></i>
                                             </a>
-                                            <a href="{{ route('stock_register.movements', $project->id) }}?boq_item_id={{ $inv->boq_item_id }}"
+                                            <a href="{{ route('stock_register.movements', $site->id) }}?inventory_id={{ $inv->id }}"
                                                 class="btn btn-sm btn-info" title="View History">
                                                 <i class="fa fa-history"></i>
                                             </a>

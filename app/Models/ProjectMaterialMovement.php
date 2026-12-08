@@ -16,6 +16,7 @@ class ProjectMaterialMovement extends Model
     protected $fillable = [
         'movement_number',
         'project_id',
+        'site_id',
         'boq_item_id',
         'inventory_id',
         'movement_type',
@@ -207,10 +208,17 @@ class ProjectMaterialMovement extends Model
         float $quantity,
         ?string $unit = null,
         ?string $notes = null,
-        ?string $location = null
+        ?string $location = null,
+        ?int $inventoryId = null
     ): self {
+        // Several non-BOQ materials share an empty BOQ item, so prefer the exact stock row
+        $inventory = $inventoryId
+            ? ProjectMaterialInventory::find($inventoryId)
+            : ProjectMaterialInventory::where('project_id', $projectId)->where('boq_item_id', $boqItemId)->first();
+
         $movement = self::create([
             'project_id' => $projectId,
+            'site_id' => $inventory?->site_id,
             'boq_item_id' => $boqItemId,
             'movement_type' => 'issued',
             'quantity' => $quantity,
@@ -222,10 +230,6 @@ class ProjectMaterialMovement extends Model
         ]);
 
         // Update inventory
-        $inventory = ProjectMaterialInventory::where('project_id', $projectId)
-            ->where('boq_item_id', $boqItemId)
-            ->first();
-
         if ($inventory) {
             $inventory->increment('quantity_used', $quantity);
             $movement->inventory_id = $inventory->id;
@@ -245,6 +249,11 @@ class ProjectMaterialMovement extends Model
     }
 
     // Scopes
+    public function scopeForSite($query, $siteId)
+    {
+        return $siteId ? $query->where('site_id', $siteId) : $query->whereNull('site_id');
+    }
+
     public function scopeForProject($query, $projectId)
     {
         return $query->where('project_id', $projectId);

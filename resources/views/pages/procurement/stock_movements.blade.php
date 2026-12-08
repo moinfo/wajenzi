@@ -3,9 +3,9 @@
 @section('content')
 <div class="container-fluid">
     <div class="content">
-        <div class="content-heading">Material Movements — {{ $project->name }}
+        <div class="content-heading">Material Movements — {{ $site->name }}
             <div class="float-right">
-                <a href="{{ route('stock_register', $project->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
+                <a href="{{ route('stock_register', $site->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
                     <i class="fa fa-arrow-left"></i> Stock Register
                 </a>
                 <a href="{{ route('procurement_dashboard') }}" class="btn btn-rounded btn-outline-info min-width-100 mb-10">
@@ -20,7 +20,7 @@
             </div>
             <div class="block-content">
                 {{-- Filters --}}
-                <form method="get" action="{{ route('stock_register.movements', $project->id) }}" autocomplete="off">
+                <form method="get" action="{{ route('stock_register.movements', $site->id) }}" autocomplete="off">
                     <div class="row mb-3">
                         <div class="col-md-3">
                             <div class="input-group">
@@ -75,7 +75,7 @@
                                     <td class="text-center">{{ $loop->iteration + ($movements->currentPage() - 1) * $movements->perPage() }}</td>
                                     <td><strong>{{ $mv->movement_number }}</strong></td>
                                     <td>{{ $mv->movement_date?->format('Y-m-d') }}</td>
-                                    <td>{{ Str::limit($mv->boqItem?->description ?? '-', 30) }}</td>
+                                    <td>{{ Str::limit($mv->boqItem?->description ?? $mv->inventory?->material?->name ?? '-', 30) }}</td>
                                     <td class="text-center">
                                         <span class="badge badge-{{ $mv->movement_type_badge_class }}">
                                             {{ $mv->movement_type_label }}
@@ -98,7 +98,7 @@
                                                 Verified
                                             </span>
                                         @else
-                                            <form method="post" action="{{ route('stock_register.movement.verify', [$project->id, $mv->id]) }}" class="d-inline">
+                                            <form method="post" action="{{ route('stock_register.movement.verify', [$site->id, $mv->id]) }}" class="d-inline">
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-outline-success" title="Verify this movement"
                                                     onclick="return confirm('Verify movement {{ $mv->movement_number }}?')">

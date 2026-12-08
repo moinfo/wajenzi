@@ -204,33 +204,15 @@ class MaterialInspection extends Model implements ApprovableModel
         return $this->approveStep($comment, $user);
     }
 
-    /** Rows for the signature table: the inspector, then each approval step. */
-    public function signatureRows(): array
+    /** The inspector as named on the printed form. */
+    public function inspectorBlock(): array
     {
-        $rows = [[
-            'role' => 'Inspected by',
+        return [
             'name' => $this->inspector?->name,
+            'title' => $this->inspector?->designation ?: $this->inspector?->roles->first()?->name,
             'date' => $this->inspection_date?->format('d M Y'),
             'signature' => self::signatureDataUri($this->inspector_signature ?: $this->inspector?->file),
-        ]];
-
-        $approved = $this->approvals()->with('user')->where('approval_action', 'Approved')->get()
-            ->keyBy('process_approval_flow_step_id');
-        $steps = collect($this->approvalStatus?->steps ?? []);
-
-        foreach ($steps as $index => $step) {
-            $approval = $approved->get($step['id']);
-            $stored = $index === $steps->count() - 1 ? $this->verifier_signature : null;
-
-            $rows[] = [
-                'role' => $step['role_name'] ?? 'Approver',
-                'name' => $approval?->user?->name,
-                'date' => $approval?->created_at?->format('d M Y'),
-                'signature' => $approval ? self::signatureDataUri($stored ?: $approval->user?->file) : null,
-            ];
-        }
-
-        return $rows;
+        ];
     }
 
     // Signature files live outside the project folder, so the PDF gets them inline
@@ -275,28 +257,28 @@ class MaterialInspection extends Model implements ApprovableModel
         }
 
         DB::transaction(function () {
-            // Get or create a valid material (required by FK constraint)
-            $material = \App\Models\ProjectMaterial::first();
-            if (!$material) {
-                $material = \App\Models\ProjectMaterial::create([
-                    'name' => 'General Material',
-                    'description' => 'Default material for procurement',
-                    'unit' => 'pcs',
-                    'current_price' => 0,
-                ]);
-            }
+            // The inspection records one total, so it can only be named after the
+            // goods when the order has a single line
+            $lines = $this->supplierReceiving?->purchase?->purchaseItems;
+            $line = $lines && $lines->count() === 1 ? $lines->first() : null;
+            $boqItemId = $this->boq_item_id ?: $line?->boq_item_id;
 
-            // Find or create inventory record
+            // A material is required by the inventory's foreign key
+            $material = $line && filled($line->description)
+                ? ProjectMaterial::firstOrCreate(
+                    ['name' => mb_substr($line->description, 0, 255), 'unit' => $line->unit ?: 'pcs'],
+                    ['current_price' => $line->unit_price ?? 0]
+                )
+                : ProjectMaterial::firstOrCreate(['name' => 'General Material'], ['unit' => 'pcs', 'current_price' => 0]);
+
+            $siteId = $this->supplierReceiving?->purchase?->materialRequest?->site_id
+                ?: Site::soleIdFor($this->project_id);
+
+            // Kept per site; stock outside the BOQ is also kept apart per material
             $inventory = ProjectMaterialInventory::firstOrCreate(
-                [
-                    'project_id' => $this->project_id,
-                    'boq_item_id' => $this->boq_item_id,
-                ],
-                [
-                    'material_id' => $material->id,
-                    'quantity' => 0,
-                    'quantity_used' => 0
-                ]
+                ['project_id' => $this->project_id, 'site_id' => $siteId, 'boq_item_id' => $boqItemId]
+                    + ($boqItemId ? [] : ['material_id' => $material->id]),
+                ['material_id' => $material->id, 'quantity' => 0, 'quantity_used' => 0]
             );
 
             // Update inventory quantity
@@ -308,11 +290,12 @@ class MaterialInspection extends Model implements ApprovableModel
             ProjectMaterialMovement::create([
                 'movement_number' => ProjectMaterialMovement::generateMovementNumber(),
                 'project_id' => $this->project_id,
-                'boq_item_id' => $this->boq_item_id,
+                'site_id' => $inventory->site_id,
+                'boq_item_id' => $boqItemId,
                 'inventory_id' => $inventory->id,
                 'movement_type' => 'received',
                 'quantity' => $this->quantity_accepted,
-                'unit' => $this->boqItem?->unit,
+                'unit' => $this->boqItem?->unit ?? $material->unit,
                 'reference_type' => self::class,
                 'reference_id' => $this->id,
                 'movement_date' => now(),

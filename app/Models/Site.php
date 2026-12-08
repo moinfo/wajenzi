@@ -27,6 +27,14 @@ class Site extends Model
         'actual_end_date' => 'date',
     ];
 
+    // The site a project's goods belong to, when the project has exactly one
+    public static function soleIdFor($projectId): ?int
+    {
+        $ids = self::where('project_id', $projectId)->limit(2)->pluck('id');
+
+        return $ids->count() === 1 ? $ids->first() : null;
+    }
+
     /**
      * Relationships
      */

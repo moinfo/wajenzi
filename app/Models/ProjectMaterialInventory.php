@@ -15,6 +15,7 @@ class ProjectMaterialInventory extends Model
 
     protected $fillable = [
         'project_id',
+        'site_id',
         'material_id',
         'boq_item_id',
         'quantity',
@@ -29,6 +30,17 @@ class ProjectMaterialInventory extends Model
         'minimum_stock_level' => 'decimal:2',
         'last_updated_at' => 'datetime'
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $stock) => $stock->site_id ??= Site::soleIdFor($stock->project_id));
+    }
+
+    // Site 0 stands for stock that could not be traced to a site
+    public function scopeForSite($query, $siteId)
+    {
+        return $siteId ? $query->where('site_id', $siteId) : $query->whereNull('site_id');
+    }
 
     // Relationships
     public function project(): BelongsTo
@@ -119,6 +131,7 @@ class ProjectMaterialInventory extends Model
         // Create adjustment movement record
         ProjectMaterialMovement::create([
             'project_id' => $this->project_id,
+            'site_id' => $this->site_id,
             'boq_item_id' => $this->boq_item_id,
             'inventory_id' => $this->id,
             'movement_type' => 'adjustment',

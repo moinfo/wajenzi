@@ -401,8 +401,6 @@ class MaterialRequestController extends Controller
      */
     public function updateQuantities(Request $request, int $id): JsonResponse
     {
-        // No permission check here: the web (ProjectMaterialRequestController::
-        // updateQuantities) only blocks APPROVED requests, so the API does too.
         try {
             $materialRequest = ProjectMaterialRequest::with('items')->findOrFail($id);
 
@@ -411,6 +409,13 @@ class MaterialRequestController extends Controller
                     'success' => false,
                     'message' => 'Cannot edit quantities on an approved request.',
                 ], 422);
+            }
+
+            if (!$materialRequest->canBeApprovedBy($request->user())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Only the current approver can change quantities.',
+                ], 403);
             }
 
             $validated = $request->validate([
