@@ -275,6 +275,10 @@ class MaterialInventoryApiController extends Controller
     public function issue(Request $request): JsonResponse
     {
         try {
+            if (!$request->user()->can('Manage Stock')) {
+                return response()->json(['success' => false, 'message' => 'You are not allowed to issue materials.'], 403);
+            }
+
             $validated = $request->validate([
                 'project_id' => 'required|exists:projects,id',
                 'items' => 'required|array|min:1',

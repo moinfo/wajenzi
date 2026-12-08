@@ -39,7 +39,7 @@
                         <div class="col-md-3">
                             <select name="movement_type" class="form-control">
                                 <option value="">All Types</option>
-                                @foreach(['received', 'issued', 'adjustment', 'returned', 'transfer'] as $type)
+                                @foreach(['received', 'issued', 'adjustment', 'returned', 'transfer', 'damaged'] as $type)
                                     <option value="{{ $type }}" {{ $movementType === $type ? 'selected' : '' }}>
                                         {{ ucfirst($type) }}
                                     </option>
@@ -66,7 +66,7 @@
                                 <th>Location</th>
                                 <th>Notes</th>
                                 <th>Performed By</th>
-                                <th class="text-center">Verified</th>
+                                <th class="text-center">Confirmed</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -82,8 +82,8 @@
                                         </span>
                                     </td>
                                     <td class="text-right">
-                                        @if(in_array($mv->movement_type, ['issued', 'transfer']))
-                                            <span class="text-danger">-{{ number_format($mv->quantity, 2) }}</span>
+                                        @if($mv->signed_quantity < 0)
+                                            <span class="text-danger">-{{ number_format(abs($mv->quantity), 2) }}</span>
                                         @else
                                             <span class="text-success">+{{ number_format($mv->quantity, 2) }}</span>
                                         @endif
@@ -94,18 +94,22 @@
                                     <td>{{ $mv->performedBy?->name ?? '-' }}</td>
                                     <td class="text-center">
                                         @if($mv->isVerified())
-                                            <span class="badge badge-success" title="Verified by {{ $mv->verifiedBy?->name }} on {{ $mv->verified_at?->format('Y-m-d H:i') }}">
-                                                Verified
+                                            <span class="badge badge-success" title="Confirmed by {{ $mv->verifiedBy?->name }} on {{ $mv->verified_at?->format('Y-m-d H:i') }}">
+                                                Confirmed
                                             </span>
-                                        @else
+                                        @elseif($mv->isInTransit())
+                                            <span class="badge badge-warning">In transit</span>
+                                        @elsecan('Confirm Stock Movements')
                                             <form method="post" action="{{ route('stock_register.movement.verify', [$site->id, $mv->id]) }}" class="d-inline">
                                                 @csrf
-                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Verify this movement"
-                                                    onclick="return confirm('Verify movement {{ $mv->movement_number }}?')">
-                                                    <i class="fa fa-check"></i> Verify
+                                                <button type="submit" class="btn btn-sm btn-outline-success" title="Confirm this movement"
+                                                    onclick="return confirm('Confirm movement {{ $mv->movement_number }}?')">
+                                                    <i class="fa fa-check"></i> Confirm
                                                 </button>
                                             </form>
-                                        @endif
+                                        @else
+                                            <span class="badge badge-secondary">Waiting</span>
+                                        @endcan
                                     </td>
                                 </tr>
                             @empty

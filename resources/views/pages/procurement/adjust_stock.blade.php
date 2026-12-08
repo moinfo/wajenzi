@@ -3,7 +3,7 @@
 @section('content')
 <div class="container-fluid">
     <div class="content">
-        <div class="content-heading">Adjust Stock — {{ $site->name }}
+        <div class="content-heading">Manage Stock — {{ $site->name }}
             <div class="float-right">
                 <a href="{{ route('stock_register', $site->id) }}" class="btn btn-rounded btn-outline-secondary min-width-100 mb-10">
                     <i class="fa fa-arrow-left"></i> Stock Register
@@ -63,6 +63,41 @@
                     </div>
                 </div>
 
+                @if($errors->any())
+                    <div class="alert alert-danger">
+                        @foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach
+                    </div>
+                @endif
+
+                @if($inventory->quantity - $inventory->quantity_used > 0)
+                    <h5 class="mt-4">Transfer to another site</h5>
+                    <form method="post" action="{{ route('stock_register.transfer', [$site->id, $inventory->id]) }}" class="form-row mb-4">
+                        @csrf
+                        <div class="col-md-3 mb-2">
+                            <input type="number" name="quantity" step="0.01" min="0.01" max="{{ $inventory->quantity - $inventory->quantity_used }}" class="form-control" placeholder="Quantity" required>
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <select name="to_site_id" class="form-control" required>
+                                <option value="">Destination site</option>
+                                @foreach($otherSites as $other)<option value="{{ $other->id }}">{{ $other->name }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2"><input type="text" name="notes" maxlength="500" class="form-control" placeholder="Vehicle / notes"></div>
+                        <div class="col-md-2 mb-2"><button type="submit" class="btn btn-info btn-block">Send</button></div>
+                    </form>
+
+                    <h5>Record damaged stock</h5>
+                    <form method="post" action="{{ route('stock_register.damage', [$site->id, $inventory->id]) }}" class="form-row mb-4">
+                        @csrf
+                        <div class="col-md-3 mb-2">
+                            <input type="number" name="quantity" step="0.01" min="0.01" max="{{ $inventory->quantity - $inventory->quantity_used }}" class="form-control" placeholder="Quantity" required>
+                        </div>
+                        <div class="col-md-7 mb-2"><input type="text" name="reason" maxlength="500" class="form-control" placeholder="What happened" required></div>
+                        <div class="col-md-2 mb-2"><button type="submit" class="btn btn-danger btn-block">Record</button></div>
+                    </form>
+                @endif
+
+                <h5>Adjust quantity / reorder level</h5>
                 <form method="post" action="{{ route('stock_register.adjust.store', [$site->id, $inventory->id]) }}">
                     @csrf
                     <div class="row">
@@ -78,13 +113,19 @@
                         </div>
                         <div class="col-md-8">
                             <div class="form-group">
-                                <label for="reason"><strong>Reason for Adjustment</strong> <span class="text-danger">*</span></label>
+                                <label for="reason"><strong>Reason for Adjustment</strong></label>
                                 <textarea name="reason" id="reason" class="form-control" rows="3"
-                                    required placeholder="e.g. Damaged materials found during site inspection, physical count correction...">{{ old('reason') }}</textarea>
+                                    placeholder="Needed when the quantity changes, e.g. physical count correction">{{ old('reason') }}</textarea>
                             </div>
                         </div>
                     </div>
 
+                    <div class="form-group">
+                        <label for="minimum_stock_level">Reorder level</label>
+                        <input type="number" id="minimum_stock_level" name="minimum_stock_level" step="0.01" min="0" class="form-control" style="max-width: 220px;"
+                            value="{{ old('minimum_stock_level', $inventory->minimum_stock_level) }}">
+                        <small class="text-muted">The item is flagged "Reorder" when available stock falls to this level.</small>
+                    </div>
                     <div class="mb-4">
                         <button type="submit" class="btn btn-warning">
                             <i class="fa fa-sliders-h"></i> Submit Adjustment

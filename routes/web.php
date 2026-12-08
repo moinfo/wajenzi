@@ -910,6 +910,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/stock_register/{site_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeIssue'])->name('stock_register.issue.store');
     Route::get('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'adjustForm'])->name('stock_register.adjust');
     Route::post('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeAdjustment'])->name('stock_register.adjust.store');
+    Route::post('/stock_register/{site_id}/damage/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeDamage'])->name('stock_register.damage');
+    Route::post('/stock_register/{site_id}/transfer/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeTransfer'])->name('stock_register.transfer');
+    Route::post('/stock_register/{site_id}/movements/{movement_id}/arrive', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'confirmArrival'])->name('stock_register.arrive');
     Route::post('/stock_register/{site_id}/movements/{movement_id}/verify', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'verifyMovement'])->name('stock_register.movement.verify');
 
 // Procurement - Site Paylog (daily payments: material + labour)

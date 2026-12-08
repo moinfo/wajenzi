@@ -17,6 +17,7 @@ class ProjectMaterialMovement extends Model
         'movement_number',
         'project_id',
         'site_id',
+        'to_site_id',
         'boq_item_id',
         'inventory_id',
         'movement_type',
@@ -137,12 +138,68 @@ class ProjectMaterialMovement extends Model
         return $this->movement_type === 'transfer';
     }
 
-    // Get signed quantity (positive for received, negative for issued)
+    public const OUTGOING = ['issued', 'transfer', 'damaged'];
+
+    // Effect on the balance; adjustments are stored already signed
     public function getSignedQuantityAttribute(): float
     {
-        return in_array($this->movement_type, ['issued', 'transfer'])
-            ? -$this->quantity
-            : $this->quantity;
+        return in_array($this->movement_type, self::OUTGOING)
+            ? -(float) $this->quantity
+            : (float) $this->quantity;
+    }
+
+    public function toSite(): BelongsTo
+    {
+        return $this->belongsTo(Site::class, 'to_site_id');
+    }
+
+    public function fromSite(): BelongsTo
+    {
+        return $this->belongsTo(Site::class, 'site_id');
+    }
+
+    // A transfer is in transit until Procurement confirms it arrived
+    public function isInTransit(): bool
+    {
+        return $this->movement_type === 'transfer' && $this->to_site_id && !$this->isVerified();
+    }
+
+    public function receiveAtDestination(): void
+    {
+        $source = $this->inventory()->with(['boqItem', 'material'])->first();
+
+        // The BOQ line belongs to the sending project, so the goods travel under their name
+        $material = $source->boqItem
+            ? ProjectMaterial::firstOrCreate(
+                ['name' => mb_substr($source->boqItem->description, 0, 255), 'unit' => $source->boqItem->unit ?: 'pcs'],
+                ['current_price' => 0]
+            )
+            : $source->material;
+
+        $projectId = Site::whereKey($this->to_site_id)->value('project_id') ?: $source->project_id;
+
+        $stock = ProjectMaterialInventory::firstOrCreate(
+            ['project_id' => $projectId, 'site_id' => $this->to_site_id, 'boq_item_id' => null, 'material_id' => $material->id],
+            ['quantity' => 0, 'quantity_used' => 0]
+        );
+        $stock->receive((float) $this->quantity);
+
+        self::create([
+            'project_id' => $projectId,
+            'site_id' => $this->to_site_id,
+            'inventory_id' => $stock->id,
+            'movement_type' => 'received',
+            'quantity' => $this->quantity,
+            'unit' => $this->unit,
+            'reference_type' => self::class,
+            'reference_id' => $this->id,
+            'notes' => 'Transferred from ' . ($this->fromSite?->name ?? 'unassigned stock'),
+            'verified_by' => auth()->id(),
+            'verified_at' => now(),
+            'balance_after' => $stock->quantity - $stock->quantity_used,
+        ]);
+
+        $this->verify();
     }
 
     public function isVerified(): bool
@@ -165,6 +222,7 @@ class ProjectMaterialMovement extends Model
             'received' => 'success',
             'issued' => 'warning',
             'adjustment' => 'info',
+            'damaged' => 'danger',
             'returned' => 'primary',
             'transfer' => 'secondary',
             default => 'secondary'
@@ -178,6 +236,7 @@ class ProjectMaterialMovement extends Model
             'received' => 'Received',
             'issued' => 'Issued',
             'adjustment' => 'Adjustment',
+            'damaged' => 'Damaged',
             'returned' => 'Returned',
             'transfer' => 'Transfer',
             default => ucfirst($this->movement_type)

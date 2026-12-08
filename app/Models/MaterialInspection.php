@@ -301,7 +301,7 @@ class MaterialInspection extends Model implements ApprovableModel
                 'movement_date' => now(),
                 'notes' => "Materials received from inspection {$this->inspection_number}",
                 'performed_by' => auth()->id() ?? $this->inspector_id,
-                'balance_after' => $inventory->quantity
+                'balance_after' => $inventory->quantity - $inventory->quantity_used
             ]);
 
             // Update BOQ item received quantity

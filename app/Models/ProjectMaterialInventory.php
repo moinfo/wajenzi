@@ -120,6 +120,26 @@ class ProjectMaterialInventory extends Model
         $this->save();
     }
 
+    /** Takes goods off the balance as damaged, or sends them to another site. */
+    public function takeOut(float $quantity, string $type, ?string $notes = null, ?int $toSiteId = null): ProjectMaterialMovement
+    {
+        $this->increment('quantity_used', $quantity);
+        $this->update(['last_updated_at' => now()]);
+
+        return ProjectMaterialMovement::create([
+            'project_id' => $this->project_id,
+            'site_id' => $this->site_id,
+            'to_site_id' => $toSiteId,
+            'boq_item_id' => $this->boq_item_id,
+            'inventory_id' => $this->id,
+            'movement_type' => $type,
+            'quantity' => $quantity,
+            'unit' => $this->boqItem?->unit ?? $this->material?->unit,
+            'notes' => $notes,
+            'balance_after' => $this->quantity - $this->quantity_used,
+        ]);
+    }
+
     // Adjust inventory
     public function adjust(float $newQuantity, ?string $reason = null): void
     {
@@ -135,7 +155,7 @@ class ProjectMaterialInventory extends Model
             'boq_item_id' => $this->boq_item_id,
             'inventory_id' => $this->id,
             'movement_type' => 'adjustment',
-            'quantity' => abs($newQuantity - $oldQuantity),
+            'quantity' => $newQuantity - $oldQuantity,
             'movement_date' => now(),
             'notes' => $reason ?? "Inventory adjustment from {$oldQuantity} to {$newQuantity}",
             'performed_by' => auth()->id(),

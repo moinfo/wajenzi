@@ -8,6 +8,7 @@ use App\Models\ProjectMaterialMovement;
 use App\Models\Site;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProjectMaterialInventoryController extends Controller
 {
@@ -68,24 +69,134 @@ class ProjectMaterialInventoryController extends Controller
     }
 
     /**
-     * Stock register for a single site.
+     * Stock register for a single site: balances for a period, receipts and issues.
      */
-    public function stockRegister($siteId)
+    public function stockRegister(Request $request, $siteId)
     {
         $site = $this->site($siteId);
+        $from = $request->date('start_date')?->toDateString() ?? now()->startOfMonth()->toDateString();
+        $to   = $request->date('end_date')?->toDateString() ?? now()->toDateString();
 
         $inventories = ProjectMaterialInventory::forSite($siteId)
-            ->with(['boqItem', 'material'])
+            ->with(['boqItem', 'material', 'movements'])
+            ->get();
+
+        $incoming = $siteId
+            ? ProjectMaterialMovement::where('to_site_id', $siteId)->where('movement_type', 'transfer')
+                ->whereNull('verified_by')->with(['inventory.material', 'inventory.boqItem', 'fromSite'])->get()
+            : collect();
+
+        $balances = $inventories->map(fn ($stock) => $this->balance($stock, $from, $to));
+
+        $period = ProjectMaterialMovement::forSite($siteId)
+            ->whereDate('movement_date', '>=', $from)->whereDate('movement_date', '<=', $to)
+            ->with(['inventory.material', 'inventory.boqItem', 'performedBy', 'verifiedBy', 'toSite'])
+            ->orderByDesc('id')
             ->get();
 
         $stats = [
-            'total'        => $inventories->count(),
-            'in_stock'     => $inventories->filter(fn ($i) => $i->stock_status === 'in_stock')->count(),
-            'low_stock'    => $inventories->filter(fn ($i) => $i->stock_status === 'low_stock')->count(),
-            'out_of_stock' => $inventories->filter(fn ($i) => $i->stock_status === 'out_of_stock')->count(),
+            'total'   => $inventories->count(),
+            'reorder' => $balances->where('reorder', true)->count(),
+            'transit' => $incoming->count() + $balances->where('in_transit', '>', 0)->count(),
+            'unconfirmed' => ProjectMaterialMovement::forSite($siteId)->whereNull('verified_by')->count(),
         ];
 
-        return view('pages.procurement.stock_register', compact('site', 'inventories', 'stats'));
+        return view('pages.procurement.stock_register', [
+            'site' => $site,
+            'balances' => $balances,
+            'received' => $period->whereIn('movement_type', ['received', 'returned']),
+            'issued' => $period->whereIn('movement_type', ProjectMaterialMovement::OUTGOING),
+            'incoming' => $incoming,
+            'stats' => $stats,
+            'startDate' => $from,
+            'endDate' => $to,
+        ]);
+    }
+
+    // Closing is worked back from today's balance, so it holds even where old history is missing
+    private function balance(ProjectMaterialInventory $stock, string $from, string $to): array
+    {
+        $day = fn ($movement) => $movement->movement_date->toDateString();
+        $period = $stock->movements->filter(fn ($m) => $day($m) >= $from && $day($m) <= $to);
+        $later = $stock->movements->filter(fn ($m) => $day($m) > $to);
+
+        $available = (float) $stock->quantity - (float) $stock->quantity_used;
+        $closing = $available - $later->sum('signed_quantity');
+        $of = fn (array $types) => (float) $period->whereIn('movement_type', $types)->sum('quantity');
+
+        return [
+            'stock' => $stock,
+            'code' => $stock->boqItem?->item_code,
+            'name' => $stock->boqItem?->description ?? $stock->material?->name ?? '-',
+            'unit' => $stock->boqItem?->unit ?? $stock->material?->unit ?? '-',
+            'opening' => $closing - $period->sum('signed_quantity'),
+            'received' => $of(['received', 'returned']),
+            'issued' => $of(['issued']),
+            'transferred' => $of(['transfer']),
+            'damaged' => $of(['damaged']),
+            'adjusted' => $of(['adjustment']),
+            'closing' => $closing,
+            'in_transit' => (float) $stock->movements->filter->isInTransit()->sum('quantity'),
+            'available' => $available,
+            'reorder_level' => (float) $stock->minimum_stock_level,
+            'reorder' => $stock->minimum_stock_level > 0 && $available <= $stock->minimum_stock_level,
+        ];
+    }
+
+    /**
+     * Record stock found damaged.
+     */
+    public function storeDamage(Request $request, $siteId, $inventoryId)
+    {
+        $inventory = $this->stockToChange($siteId, $inventoryId);
+        $data = $request->validate([
+            'quantity' => 'required|numeric|min:0.01|max:' . ($inventory->quantity - $inventory->quantity_used),
+            'reason'   => 'required|string|max:500',
+        ]);
+
+        DB::transaction(fn () => $inventory->takeOut((float) $data['quantity'], 'damaged', $data['reason']));
+
+        return redirect()->route('stock_register', $siteId)->with('success', 'Damaged stock recorded.');
+    }
+
+    /**
+     * Send stock to another site. It stays in transit until Procurement confirms arrival.
+     */
+    public function storeTransfer(Request $request, $siteId, $inventoryId)
+    {
+        $inventory = $this->stockToChange($siteId, $inventoryId);
+        $data = $request->validate([
+            'quantity'   => 'required|numeric|min:0.01|max:' . ($inventory->quantity - $inventory->quantity_used),
+            'to_site_id' => ['required', 'exists:sites,id', Rule::notIn([$siteId])],
+            'notes'      => 'nullable|string|max:500',
+        ]);
+
+        DB::transaction(fn () => $inventory->takeOut((float) $data['quantity'], 'transfer', $data['notes'] ?? null, (int) $data['to_site_id']));
+
+        return redirect()->route('stock_register', $siteId)->with('success', 'Stock sent. It is in transit until Procurement confirms arrival.');
+    }
+
+    /**
+     * Procurement confirms transferred goods reached this site.
+     */
+    public function confirmArrival($siteId, $movementId)
+    {
+        abort_unless(auth()->user()->can('Confirm Stock Movements'), 403, 'Only Procurement can confirm materials.');
+
+        DB::transaction(function () use ($siteId, $movementId) {
+            ProjectMaterialMovement::where('to_site_id', $siteId)->where('movement_type', 'transfer')
+                ->whereNull('verified_by')->lockForUpdate()->findOrFail($movementId)
+                ->receiveAtDestination();
+        });
+
+        return back()->with('success', 'Arrival confirmed and added to this site\'s stock.');
+    }
+
+    private function stockToChange($siteId, $inventoryId): ProjectMaterialInventory
+    {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
+
+        return ProjectMaterialInventory::forSite($siteId)->with(['boqItem', 'material'])->findOrFail($inventoryId);
     }
 
     /**
@@ -124,6 +235,7 @@ class ProjectMaterialInventoryController extends Controller
      */
     public function issueForm($siteId)
     {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
         $site = $this->site($siteId);
 
         $inventories = ProjectMaterialInventory::forSite($siteId)
@@ -139,6 +251,7 @@ class ProjectMaterialInventoryController extends Controller
      */
     public function storeIssue(Request $request, $siteId)
     {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
         $this->site($siteId);
 
         $request->validate([
@@ -180,12 +293,15 @@ class ProjectMaterialInventoryController extends Controller
      */
     public function adjustForm($siteId, $inventoryId)
     {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
         $site      = $this->site($siteId);
         $inventory = ProjectMaterialInventory::forSite($siteId)
             ->with(['boqItem', 'material'])
             ->findOrFail($inventoryId);
 
-        return view('pages.procurement.adjust_stock', compact('site', 'inventory'));
+        $otherSites = Site::whereKeyNot($siteId)->orderBy('name')->get(['id', 'name']);
+
+        return view('pages.procurement.adjust_stock', compact('site', 'inventory', 'otherSites'));
     }
 
     /**
@@ -193,14 +309,19 @@ class ProjectMaterialInventoryController extends Controller
      */
     public function storeAdjustment(Request $request, $siteId, $inventoryId)
     {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
         $inventory = ProjectMaterialInventory::forSite($siteId)->findOrFail($inventoryId);
 
         $request->validate([
             'new_quantity' => 'required|numeric|min:0',
-            'reason'       => 'required|string|max:500',
+            'reason'       => [Rule::requiredIf((float) $request->new_quantity !== (float) $inventory->quantity), 'nullable', 'string', 'max:500'],
+            'minimum_stock_level' => 'nullable|numeric|min:0',
         ]);
 
-        $inventory->adjust((float) $request->new_quantity, $request->reason);
+        $inventory->update(['minimum_stock_level' => $request->input('minimum_stock_level') ?? 0]);
+        if ((float) $request->new_quantity !== (float) $inventory->quantity) {
+            $inventory->adjust((float) $request->new_quantity, $request->reason);
+        }
 
         return redirect()
             ->route('stock_register', $siteId)
@@ -212,7 +333,9 @@ class ProjectMaterialInventoryController extends Controller
      */
     public function verifyMovement($siteId, $movementId)
     {
+        abort_unless(auth()->user()->can('Confirm Stock Movements'), 403, 'Only Procurement can confirm materials.');
         $movement = ProjectMaterialMovement::forSite($siteId)->findOrFail($movementId);
+        abort_if($movement->isInTransit(), 422, 'A transfer is confirmed at the receiving site.');
 
         if ($movement->isVerified()) {
             return back()->with('info', 'Movement already verified.');
