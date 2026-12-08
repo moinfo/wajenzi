@@ -97,6 +97,58 @@ class KpiController extends Controller
     }
 
     /**
+     * Scores report — who scored what, over a selectable trailing window
+     * (1/3/6/12 months ending at a chosen month). Visible only to the same
+     * roles that can see the "All Reviews" tab (HR/Admin/MD/CEO).
+     */
+    public function report(Request $request)
+    {
+        $user = $request->user();
+        if (!$this->canSeeAllReviews($user)) {
+            abort(403);
+        }
+
+        $year    = (int) $request->input('year', now()->year);
+        $month   = (int) $request->input('month', now()->month);
+        $months  = (int) $request->input('months', 6);
+        if (!in_array($months, [1, 3, 6, 12], true)) {
+            $months = 6;
+        }
+
+        $endDate   = Carbon::create($year, $month, 1)->endOfMonth();
+        $startDate = $endDate->copy()->subMonths($months - 1)->startOfMonth();
+
+        $reviews = KpiReview::with(['employee.department', 'template'])
+            ->whereNotNull('total_overall_score')
+            ->whereBetween('period_start', [$startDate, $endDate])
+            ->orderByDesc('total_overall_score')
+            ->get();
+
+        // Per-employee rollup: average score, number of reviews scored, best/latest.
+        $byEmployee = $reviews->groupBy('employee_id')->map(function ($group) {
+            $first = $group->first();
+            return [
+                'employee'   => $first->employee,
+                'department' => $first->employee->department->name ?? '—',
+                'count'      => $group->count(),
+                'average'    => round($group->avg('total_overall_score'), 1),
+                'best'       => $group->max('total_overall_score'),
+                'reviews'    => $group->sortByDesc('period_start')->values(),
+            ];
+        })->sortByDesc('average')->values();
+
+        return view('pages.kpi.report', [
+            'reviews'      => $reviews,
+            'byEmployee'   => $byEmployee,
+            'selectedYear' => $year,
+            'selectedMonth'=> $month,
+            'selectedMonths'=> $months,
+            'startDate'    => $startDate,
+            'endDate'      => $endDate,
+        ]);
+    }
+
+    /**
      * Stream the review as a printable PDF in the same layout as the company's
      * Word-doc KPI form. Visible to the employee, their supervisor, and HR/Admin.
      */

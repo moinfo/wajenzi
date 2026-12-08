@@ -303,6 +303,336 @@ class ProjectBoqController extends Controller
     }
 
     /**
+     * Standard BOQ Templates — a live fill-in calculator (Qty/Rate per item,
+     * totals, PDF export), same as the QS team's own worksheet, for the 5
+     * standard building types (Residential House, Servant Quarter & Gym,
+     * Swimming Pool, Demolition, External Works). Kept on its own page so the
+     * generic "Save as Template" list and workflow above are never touched.
+     */
+    public function standardTemplates(Request $request)
+    {
+        $templates = \App\Models\ProjectBoqTemplate::where('is_standard', true)
+            ->with(['rootSections.childrenRecursive.items', 'rootSections.items', 'unsectionedItems'])
+            ->orderBy('name')
+            ->get();
+
+        // Editing an existing, previously-saved BOQ: load its real quantities/rates
+        // and overlay them onto the matching standard-template items (by bill name
+        // and item description) so the calculator picks up exactly where it left off.
+        $editingBoq = null;
+        $overlayByBill = [];
+        if ($request->filled('boq_id')) {
+            $editingBoq = \App\Models\ProjectBoq::with('project')->find($request->integer('boq_id'));
+            if ($editingBoq) {
+                $overlayByBill = $this->boqToOverlayMap($editingBoq);
+            }
+        }
+
+        $bills = $templates->map(function ($template) use ($overlayByBill) {
+            $billName = str_replace(' - Standard BOQ Template', '', $template->name);
+            $billKey = strtoupper(trim(preg_replace('/\s+/', ' ', $billName)));
+            $overlay = $overlayByBill[$billKey] ?? [];
+
+            $rootNodes = collect();
+
+            foreach ($template->rootSections as $section) {
+                $rootNodes->push(['sort_order' => $section->sort_order, 'node' => $this->boqSectionToNode($section, $overlay)]);
+            }
+            foreach ($template->unsectionedItems as $item) {
+                $rootNodes->push(['sort_order' => $item->sort_order, 'node' => $this->boqItemToNode($item, $overlay)]);
+            }
+
+            return [
+                'id' => 'tpl' . $template->id,
+                'name' => $billName,
+                'c' => $rootNodes->sortBy('sort_order')->pluck('node')->values()->all(),
+            ];
+        })->values()->all();
+
+        // Price catalog — lets the Rate column auto-fill for items the
+        // QS/Procurement team has already priced in Settings > BOQ Items.
+        // Items with no price there are simply left blank, same as before.
+        $priceMap = \App\Models\BoqTemplateItem::whereNotNull('base_price')
+            ->where('base_price', '>', 0)
+            ->get(['name', 'base_price'])
+            ->mapWithKeys(fn($i) => [strtolower(trim(preg_replace('/\s+/', ' ', $i->name))) => (float) $i->base_price]);
+
+        $projects = \App\Models\Project::orderBy('project_name')->get(['id', 'project_name']);
+
+        return view('pages.projects.project_boq_templates_standard')->with([
+            'templates' => $templates,
+            'bills' => $bills,
+            'priceMap' => $priceMap,
+            'projects' => $projects,
+            'editingBoq' => $editingBoq,
+        ]);
+    }
+
+    /**
+     * Flatten an existing ProjectBoq's real sections/items into
+     * [BILL NAME => [normalized description => ['q'=>qty, 'r'=>rate]]].
+     * Root section names are expected to be the bill names (how
+     * saveStandardAsProjectBoq creates them).
+     */
+    private function boqToOverlayMap(\App\Models\ProjectBoq $boq): array
+    {
+        $boq->load(['rootSections.childrenRecursive.items', 'rootSections.items', 'unsectionedItems']);
+
+        $overlay = [];
+        foreach ($boq->rootSections as $billSection) {
+            $billKey = strtoupper(trim(preg_replace('/\s+/', ' ', $billSection->name)));
+            $overlay[$billKey] = $overlay[$billKey] ?? [];
+            $this->collectOverlayItems($billSection, $overlay[$billKey]);
+        }
+
+        return $overlay;
+    }
+
+    private function collectOverlayItems(\App\Models\ProjectBoqSection $section, array &$map): void
+    {
+        foreach ($section->items as $item) {
+            $key = strtolower(trim(preg_replace('/\s+/', ' ', $item->description)));
+            $map[$key] = ['q' => (float) $item->quantity, 'r' => (float) $item->unit_price];
+        }
+        foreach ($section->childrenRecursive as $child) {
+            $this->collectOverlayItems($child, $map);
+        }
+    }
+
+    /**
+     * Save the filled-in Standard BOQ Templates calculator into a real,
+     * draft ProjectBoq for the chosen project — only items the QS actually
+     * entered a quantity for; untouched template rows are never persisted.
+     *
+     * Note: deliberately skips the structural-design-approval gate that the
+     * normal "Add BOQ" flow enforces (per explicit request) — this is an
+     * early/draft estimation entry point, not a formal BOQ creation.
+     */
+    public function saveStandardAsProjectBoq(Request $request)
+    {
+        $data = $request->validate([
+            'project_id' => 'required|exists:projects,id',
+            'bills' => 'required|string',
+        ]);
+
+        $projectId = (int) $data['project_id'];
+
+        $bills = json_decode($data['bills'], true);
+        if (!is_array($bills)) {
+            return back()->with('error', 'Could not read the filled-in BOQ data. Please try again.');
+        }
+
+        $version = (\App\Models\ProjectBoq::where('project_id', $projectId)->max('version') ?? 0) + 1;
+
+        $boq = \App\Models\ProjectBoq::create([
+            'project_id' => $projectId,
+            'version' => $version,
+            'type' => 'internal',
+            'total_amount' => 0,
+            'status' => 'draft',
+        ]);
+
+        $sortOrder = 0;
+        $totalItems = 0;
+
+        foreach ($bills as $bill) {
+            $filtered = $this->filterFilledBoqNodes($bill['c'] ?? []);
+            if (empty($filtered)) {
+                continue;
+            }
+
+            $billSection = $boq->sections()->create([
+                'name' => $bill['name'] ?? 'Bill',
+                'sort_order' => $sortOrder++,
+            ]);
+
+            $totalItems += $this->saveBoqNodes($filtered, $boq, $billSection->id, $sortOrder);
+        }
+
+        if ($totalItems === 0) {
+            $boq->delete();
+            return back()->with('error', 'No quantities were filled in — nothing to save.');
+        }
+
+        $boq->recalculateTotals();
+
+        return redirect()->route('project_boq.show', $boq->id)
+            ->with('success', "Saved as BOQ v{$version} for this project ({$totalItems} item(s)) — draft, not yet submitted for approval.");
+    }
+
+    /**
+     * Keep only sections that (after filtering) still contain at least one
+     * item with a quantity > 0; drop every untouched item/section.
+     */
+    private function filterFilledBoqNodes(array $nodes): array
+    {
+        $result = [];
+        foreach ($nodes as $node) {
+            if (($node['t'] ?? null) === 'n') {
+                $children = $this->filterFilledBoqNodes($node['c'] ?? []);
+                if (!empty($children)) {
+                    $result[] = ['t' => 'n', 'd' => $node['d'], 'c' => $children];
+                }
+            } elseif (($node['t'] ?? null) === 'i') {
+                $q = $node['q'] ?? null;
+                if (is_numeric($q) && (float) $q > 0) {
+                    $result[] = $node;
+                }
+            }
+        }
+        return $result;
+    }
+
+    private function saveBoqNodes(array $nodes, \App\Models\ProjectBoq $boq, ?int $sectionId, int &$sortOrder): int
+    {
+        $count = 0;
+        foreach ($nodes as $node) {
+            if ($node['t'] === 'n') {
+                $section = $boq->sections()->create([
+                    'parent_id' => $sectionId,
+                    'name' => $node['d'],
+                    'sort_order' => $sortOrder++,
+                ]);
+                $count += $this->saveBoqNodes($node['c'], $boq, $section->id, $sortOrder);
+            } else {
+                $qty = (float) $node['q'];
+                $rate = isset($node['r']) && is_numeric($node['r']) ? (float) $node['r'] : 0;
+                $boq->items()->create([
+                    'section_id' => $sectionId,
+                    'description' => $node['d'],
+                    'item_type' => stripos($node['d'], 'labour') !== false ? 'labour' : 'material',
+                    'unit' => $node['u'] ?? null,
+                    'quantity' => $qty,
+                    'unit_price' => $rate,
+                    'total_price' => $qty * $rate,
+                    'sort_order' => $sortOrder++,
+                ]);
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * Bulk price entry for the ~267 distinct material/labour items used by the
+     * 5 standard BOQ templates — the generic BOQ Items catalog only had 8 priced
+     * items under different names (e.g. "Portland Cement" vs "CEMENT"), so
+     * editing one-by-one through the catalog's modal form is impractical for
+     * this many rows. Nothing is guessed here — prices stay blank until the
+     * QS/Procurement team enters the real ones.
+     */
+    public function standardPricesForm()
+    {
+        $templateIds = \App\Models\ProjectBoqTemplate::where('is_standard', true)->pluck('id');
+
+        $descriptions = \App\Models\ProjectBoqTemplateItem::whereIn('template_id', $templateIds)
+            ->get(['description'])
+            ->map(fn($i) => trim(preg_replace('/\s+/', ' ', $i->description)))
+            ->unique();
+
+        $items = \App\Models\BoqTemplateItem::whereIn('name', $descriptions)
+            ->orderBy('name')
+            ->get();
+
+        return view('pages.projects.project_boq_standard_prices')->with(['items' => $items]);
+    }
+
+    public function standardPricesSave(Request $request)
+    {
+        $prices = $request->input('price', []);
+        $names  = $request->input('name', []);
+        $units  = $request->input('unit', []);
+        $updated = 0;
+
+        foreach ($prices as $id => $value) {
+            $value = trim((string) $value);
+            $price = $value === '' ? null : (float) str_replace(',', '', $value);
+
+            $name = isset($names[$id]) ? trim((string) $names[$id]) : null;
+            $unit = isset($units[$id]) ? trim((string) $units[$id]) : null;
+
+            $attrs = ['base_price' => $price];
+            if ($name !== null && $name !== '') {
+                $attrs['name'] = $name;
+            }
+            $attrs['unit'] = $unit !== '' ? $unit : null;
+
+            \App\Models\BoqTemplateItem::where('id', $id)->update($attrs);
+            $updated++;
+        }
+
+        $deleted = 0;
+        foreach ($request->input('delete', []) as $id) {
+            if (!empty($id)) {
+                \App\Models\BoqTemplateItem::where('id', $id)->delete();
+                $deleted++;
+            }
+        }
+
+        $created = 0;
+        foreach ($request->input('new', []) as $row) {
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $unit = trim((string) ($row['unit'] ?? ''));
+            $priceVal = trim((string) ($row['price'] ?? ''));
+            \App\Models\BoqTemplateItem::create([
+                'name' => $name,
+                'unit' => $unit !== '' ? $unit : null,
+                'base_price' => $priceVal === '' ? null : (float) str_replace(',', '', $priceVal),
+                'category_id' => null,
+            ]);
+            $created++;
+        }
+
+        $message = "Updated {$updated} item(s).";
+        if ($deleted) $message .= " Deleted {$deleted}.";
+        if ($created) $message .= " Added {$created} new item(s).";
+
+        return back()->with('success', $message);
+    }
+
+    private function boqItemToNode(\App\Models\ProjectBoqTemplateItem $item, array $overlay = []): array
+    {
+        $key = strtolower(trim(preg_replace('/\s+/', ' ', $item->description)));
+        if (isset($overlay[$key])) {
+            return [
+                't' => 'i',
+                'd' => $item->description,
+                'u' => $item->unit,
+                'q' => $overlay[$key]['q'] > 0 ? $overlay[$key]['q'] : null,
+                'r' => $overlay[$key]['r'] > 0 ? $overlay[$key]['r'] : null,
+            ];
+        }
+
+        return [
+            't' => 'i',
+            'd' => $item->description,
+            'u' => $item->unit,
+            'q' => $item->quantity > 0 ? (float) $item->quantity : null,
+        ];
+    }
+
+    private function boqSectionToNode(\App\Models\ProjectBoqTemplateSection $section, array $overlay = []): array
+    {
+        $children = collect();
+
+        foreach ($section->childrenRecursive as $child) {
+            $children->push(['sort_order' => $child->sort_order, 'node' => $this->boqSectionToNode($child, $overlay)]);
+        }
+        foreach ($section->items as $item) {
+            $children->push(['sort_order' => $item->sort_order, 'node' => $this->boqItemToNode($item, $overlay)]);
+        }
+
+        return [
+            't' => 'n',
+            'd' => $section->name,
+            'c' => $children->sortBy('sort_order')->pluck('node')->values()->all(),
+        ];
+    }
+
+    /**
      * Show a single template with all sections and items.
      */
     public function showTemplate($id)

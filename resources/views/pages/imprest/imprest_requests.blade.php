@@ -50,6 +50,20 @@
                             </div>
                         </div>
                         <br/>
+                        <div class="btn-group mb-3" role="group">
+                            <a href="{{ route('imprest_requests') }}" class="btn btn-sm {{ $status_filter == 'all' ? 'btn-primary' : 'btn-outline-primary' }}">
+                                All <span class="badge badge-light">{{ $counts['all'] }}</span>
+                            </a>
+                            <a href="{{ route('imprest_requests', ['status' => 'pending']) }}" class="btn btn-sm {{ $status_filter == 'pending' ? 'btn-warning' : 'btn-outline-warning' }}">
+                                Pending <span class="badge badge-light">{{ $counts['pending'] }}</span>
+                            </a>
+                            <a href="{{ route('imprest_requests', ['status' => 'approved']) }}" class="btn btn-sm {{ $status_filter == 'approved' ? 'btn-success' : 'btn-outline-success' }}">
+                                Approved <span class="badge badge-light">{{ $counts['approved'] }}</span>
+                            </a>
+                            <a href="{{ route('imprest_requests', ['status' => 'rejected']) }}" class="btn btn-sm {{ $status_filter == 'rejected' ? 'btn-danger' : 'btn-outline-danger' }}">
+                                Rejected <span class="badge badge-light">{{ $counts['rejected'] }}</span>
+                            </a>
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-bordered table-striped table-vcenter js-dataTable-full">
                                 <thead>
@@ -76,12 +90,6 @@
                                     <?php
                                     $imprest_amount += $imprest_request->amount;
                                     ?>
-                                    @php
-                                        $approval_document_types_id = 13;
-                                        $approvals = \App\Models\ApprovalLevel::getUsersApprovals($approval_document_types_id);
-                                    @endphp
-
-
                                     <tr id="imprest_request-tr-{{$imprest_request->id}}">
                                         <td class="text-center">
                                             {{$loop->index + 1}}
@@ -99,52 +107,49 @@
                                                 No File
                                             @endif
                                         </td>
-                                        <td class="approvals-cell">
-                                            <div class="approval-badges">
-                                                @foreach($approvals as $approval)
-                                                    @php
-                                                        $approval_level_id = $approval->id;
-                                                        $document_id = $imprest_request->id;
-                                                        $group_name = \App\Models\ApprovalLevel::getUserGroupName($approval_level_id);
-                                                        $approves = \App\Models\Approval::getApproved($approval_level_id,$document_id);
-                                                    @endphp
-                                                    @if(count($approves))
-                                                        @foreach($approves as $approve)
-                                                            @if($approve->user_group_id == $approval->user_group_id)
-                                                                <span class="approval-badge approved">
-                            <i class="fa fa-check"></i>{{$group_name ?? null}}
-                        </span>
-                                                            @else
-                                                                <span class="approval-badge pending">
-                            <i class="fa fa-clock-o"></i>{{$group_name ?? null}}
-                        </span>
-                                                            @endif
-                                                        @endforeach
-                                                    @else
-                                                        <span class="approval-badge pending">
-                    <i class="fa fa-clock-o"></i>{{$group_name ?? null}}
-                </span>
-                                                    @endif
-                                                @endforeach
-                                            </div>
+                                        <td class="text-center">
+                                            <!-- Approval status summary component -->
+                                            <x-ringlesoft-approval-status-summary :model="$imprest_request" />
                                         </td>
 
                                         <td>
-                                            @if($imprest_request->status == 'SUBMITTED')
-                                                <div class="badge badge-info">{{ $imprest_request->status}}</div>
-                                            @elseif($imprest_request->status == 'PENDING')
-                                                <div class="badge badge-warning">{{ $imprest_request->status}}</div>
-                                            @elseif($imprest_request->status == 'APPROVED')
-                                                <div class="badge badge-primary">{{ $imprest_request->status}}</div>
-                                            @elseif($imprest_request->status == 'REJECTED')
-                                                <div class="badge badge-danger">{{ $imprest_request->status}}</div>
-                                            @elseif($imprest_request->status == 'PAID')
-                                                <div class="badge badge-primary">{{ $imprest_request->status}}</div>
-                                            @elseif($imprest_request->status == 'COMPLETED')
-                                                <div class="badge badge-success">{{ $imprest_request->status}}</div>
-                                            @else
-                                                <div class="badge badge-secondary">{{ $imprest_request->status}}</div>
-                                            @endif
+                                            @php
+                                                $approvalStatus = $imprest_request->approvalStatus?->status ?? $imprest_request->status;
+                                                $statusClass = [
+                                                    'PENDING' => 'warning',
+                                                    'Pending' => 'warning',
+                                                    'SUBMITTED' => 'info',
+                                                    'Submitted' => 'info',
+                                                    'Returned' => 'warning',
+                                                    'APPROVED' => 'success',
+                                                    'Approved' => 'success',
+                                                    'REJECTED' => 'danger',
+                                                    'Rejected' => 'danger',
+                                                    'PAID' => 'primary',
+                                                    'COMPLETED' => 'success',
+                                                    'DISCARDED' => 'danger',
+                                                    'Discarded' => 'danger',
+                                                ][$approvalStatus] ?? 'secondary';
+
+                                                $statusIcon = [
+                                                    'PENDING' => '<i class="fa fa-clock-o"></i> ',
+                                                    'Pending' => '<i class="fa fa-clock-o"></i> ',
+                                                    'SUBMITTED' => '<i class="fa fa-paper-plane"></i> ',
+                                                    'Submitted' => '<i class="fa fa-paper-plane"></i> ',
+                                                    'Returned' => '<i class="fa fa-reply"></i> ',
+                                                    'APPROVED' => '<i class="fa fa-check"></i> ',
+                                                    'Approved' => '<i class="fa fa-check"></i> ',
+                                                    'REJECTED' => '<i class="fa fa-times"></i> ',
+                                                    'Rejected' => '<i class="fa fa-times"></i> ',
+                                                    'PAID' => '<i class="fa fa-money"></i> ',
+                                                    'COMPLETED' => '<i class="fa fa-check-circle"></i> ',
+                                                    'DISCARDED' => '<i class="fa fa-trash"></i> ',
+                                                    'Discarded' => '<i class="fa fa-trash"></i> ',
+                                                ][$approvalStatus] ?? '<i class="fa fa-question-circle"></i> ';
+                                            @endphp
+                                            <span class="badge badge-{{ $statusClass }} badge-pill" style="font-size: 0.9em; padding: 6px 10px;">
+                                                {!! $statusIcon !!}{{ $approvalStatus }}
+                                            </span>
                                         </td>
                                         <td class="text-center">
                                             @if($imprest_request->isRetired())

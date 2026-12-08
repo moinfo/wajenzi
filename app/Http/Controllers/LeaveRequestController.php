@@ -124,6 +124,73 @@ class LeaveRequestController extends Controller
         return view('pages.leaves.leave_managements', compact('leaveRequests'));
     }
 
+    public function leave_managements_summary()
+    {
+        $year = $_POST['year'] ?? now()->year;
+        $month = $_POST['month'] ?? now()->month;
+
+        $endDate = Carbon::create((int) $year, (int) $month, 1)->endOfMonth();
+        $startDate = $endDate->copy()->subMonths(5)->startOfMonth();
+
+        $months = [];
+        $cursor = $startDate->copy();
+        while ($cursor->lte($endDate)) {
+            $months[$cursor->format('Y-m')] = $cursor->format('M Y');
+            $cursor->addMonth();
+        }
+
+        $leaves = LeaveRequest::with(['user.department', 'leaveType'])
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $endDate)
+            ->whereDate('end_date', '>=', $startDate)
+            ->get();
+
+        $summary = [];
+        $monthTotals = array_fill_keys(array_keys($months), 0);
+
+        foreach ($leaves as $leave) {
+            if (!$leave->user || $leave->end_date->lt($leave->start_date)) {
+                continue; // guard against bad/reversed date records
+            }
+
+            $periodStart = $leave->start_date->greaterThan($startDate) ? $leave->start_date : $startDate;
+            $periodEnd = $leave->end_date->lessThan($endDate) ? $leave->end_date : $endDate;
+
+            $uid = $leave->user_id;
+            if (!isset($summary[$uid])) {
+                $summary[$uid] = [
+                    'user' => $leave->user,
+                    'monthly' => array_fill_keys(array_keys($months), 0),
+                    'total' => 0,
+                ];
+            }
+
+            $day = $periodStart->copy();
+            while ($day->lte($periodEnd)) {
+                $ym = $day->format('Y-m');
+                if (isset($summary[$uid]['monthly'][$ym])) {
+                    $summary[$uid]['monthly'][$ym]++;
+                    $summary[$uid]['total']++;
+                    $monthTotals[$ym]++;
+                }
+                $day->addDay();
+            }
+        }
+
+        $summary = array_values($summary);
+        usort($summary, fn ($a, $b) => $b['total'] <=> $a['total']);
+
+        return view('pages.leaves.leave_managements_summary', [
+            'summary' => $summary,
+            'months' => $months,
+            'monthTotals' => $monthTotals,
+            'selectedYear' => (int) $year,
+            'selectedMonth' => (int) $month,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+        ]);
+    }
+
     public function update(Request $request, LeaveRequest $leaveRequest)
     {
 //        $request->validate([

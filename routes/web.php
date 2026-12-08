@@ -369,11 +369,13 @@ Route::middleware(['auth'])->group(function () {
     Route::match(['get', 'post'], '/reports/statutory_payment_report', [App\Http\Controllers\ReportsController::class, 'statutory_payment_report'])->name('reports_statutory_payment_report');
     Route::match(['get', 'post'], '/reports/statutory_category_report', [App\Http\Controllers\ReportsController::class, 'statutory_category_report'])->name('reports_statutory_category_report');
     Route::match(['get', 'post'], '/reports/statutory_schedules_report', [App\Http\Controllers\ReportsController::class, 'statutory_schedules_report'])->name('reports_statutory_schedules_report');
+    Route::match(['get', 'post'], '/reports/system_usage_report', [App\Http\Controllers\ReportsController::class, 'system_usage_report'])->name('reports_system_usage_report')->middleware('permission:System Usage Report');
 
     Route::match(['get', 'post'], '/leaves/leave_request', [App\Http\Controllers\LeaveRequestController::class, 'index'])->name('leave_request');
     Route::match(['get', 'post'], '/leaves/leave_dashboard', [App\Http\Controllers\LeaveRequestController::class, 'dashboard'])->name('leave_dashboard');
     Route::match(['get', 'post'], '/leaves/add_leave_request', [App\Http\Controllers\LeaveRequestController::class, 'store'])->name('leaves.store');
     Route::match(['get', 'post', 'put'], '/leaves/leave_managements', [App\Http\Controllers\LeaveRequestController::class, 'leave_managements'])->name('leave_managements');
+    Route::match(['get', 'post'], '/leaves/leave_managements_summary', [App\Http\Controllers\LeaveRequestController::class, 'leave_managements_summary'])->name('leave_managements_summary')->middleware('permission:Leave Managements Summary');
     Route::match(['get', 'post', 'put'], '/leaves/{leaveRequest}', [App\Http\Controllers\LeaveRequestController::class, 'update'])->name('admin.leaves.update');
 //    Route::resource('leaves', LeaveRequestController::class);
 
@@ -500,6 +502,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Project BOQ Templates
     Route::match(['get', 'post'], '/project_boq_templates', [App\Http\Controllers\ProjectBoqController::class, 'templates'])->name('project_boq_templates');
+    Route::get('/project_boq_templates_standard', [App\Http\Controllers\ProjectBoqController::class, 'standardTemplates'])->name('project_boq_templates_standard');
+    Route::get('/project_boq_templates_standard/prices', [App\Http\Controllers\ProjectBoqController::class, 'standardPricesForm'])->name('project_boq_templates_standard.prices')->middleware('permission:Standard BOQ Templates');
+    Route::post('/project_boq_templates_standard/prices', [App\Http\Controllers\ProjectBoqController::class, 'standardPricesSave'])->name('project_boq_templates_standard.prices.save')->middleware('permission:Standard BOQ Templates');
+    Route::post('/project_boq_templates_standard/save', [App\Http\Controllers\ProjectBoqController::class, 'saveStandardAsProjectBoq'])->name('project_boq_templates_standard.save')->middleware('permission:Standard BOQ Templates');
     Route::post('/project_boq/{id}/save-template', [App\Http\Controllers\ProjectBoqController::class, 'saveAsTemplate'])->name('project_boq.save_template');
     Route::post('/project_boq/{id}/apply-template', [App\Http\Controllers\ProjectBoqController::class, 'applyTemplate'])->name('project_boq.apply_template');
     Route::get('/project_boq_template/{id}', [App\Http\Controllers\ProjectBoqController::class, 'showTemplate'])->name('project_boq_template.show');
@@ -740,6 +746,7 @@ Route::middleware(['auth'])->group(function () {
     Route::patch ('performance/templates/{template}/items', [App\Http\Controllers\KpiController::class, 'templateUpdateItems'])->name('performance.templates.items.bulk');
     Route::delete('performance/templates/{template}/items/{item}', [App\Http\Controllers\KpiController::class, 'templateDeleteItem'])->name('performance.templates.items.destroy');
     Route::get   ('performance/create',           [App\Http\Controllers\KpiController::class, 'create'])     ->name('performance.create');
+    Route::match (['get', 'post'], 'performance/report', [App\Http\Controllers\KpiController::class, 'report'])->name('performance.report');
     Route::post  ('performance',                  [App\Http\Controllers\KpiController::class, 'store'])      ->name('performance.store');
     Route::get   ('performance/{performance}',    [App\Http\Controllers\KpiController::class, 'show'])       ->name('performance.show');
     Route::get   ('performance/{performance}/pdf',[App\Http\Controllers\KpiController::class, 'pdf'])        ->name('performance.pdf');

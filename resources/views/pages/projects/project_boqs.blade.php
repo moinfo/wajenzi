@@ -82,6 +82,7 @@
                                     <th>Project</th>
                                     <th>Version</th>
                                     <th>Type</th>
+                                    <th>Date</th>
                                     <th class="text-right">Total Amount</th>
                                     <th>Approvals</th>
                                     <th>Status</th>
@@ -99,6 +100,7 @@
                                         </td>
                                         <td class="text-center">{{ $boq->version }}</td>
                                         <td>{{ ucfirst($boq->type) }}</td>
+                                        <td>{{ $boq->created_at->format('d/m/Y') }}</td>
                                         <td class="text-right">{{ number_format($boq->total_amount, 2) }}</td>
                                         <td class="text-center">
                                             <x-ringlesoft-approval-status-summary :model="$boq" />
@@ -127,9 +129,12 @@
                                                 @can('Edit BOQ')
                                                     <button type="button"
                                                             onclick="loadFormModal('project_boq_form', {className: 'ProjectBoq', id: {{$boq->id}}}, 'Edit BOQ', 'modal-md');"
-                                                            class="btn btn-sm btn-primary" title="Edit">
+                                                            class="btn btn-sm btn-primary" title="Edit BOQ Details (version/type)">
                                                         <i class="fa fa-pencil"></i>
                                                     </button>
+                                                    <a class="btn btn-sm btn-info" href="{{ route('project_boq_templates_standard', ['boq_id' => $boq->id]) }}" title="Edit Quantities (Standard BOQ Calculator)">
+                                                        <i class="fa fa-table"></i>
+                                                    </a>
                                                 @endcan
                                                 @can('Delete BOQ')
                                                     <button type="button"
@@ -145,7 +150,7 @@
                                 </tbody>
                                 <tfoot>
                                 <tr>
-                                    <td colspan="4" class="text-right"><strong>Total:</strong></td>
+                                    <td colspan="5" class="text-right"><strong>Total:</strong></td>
                                     <td class="text-right"><strong>{{ number_format($boqs->sum('total_amount'), 2) }}</strong></td>
                                     <td colspan="3"></td>
                                 </tr>

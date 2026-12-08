@@ -64,6 +64,7 @@
         @if($canSeeAll)
             <a href="{{ route('performance.index', ['tab' => 'all']) }}"
                class="kpi-tab {{ $tab === 'all' ? 'active' : '' }}">All Reviews</a>
+            <a href="{{ route('performance.report') }}" class="kpi-tab">Scores Report</a>
         @endif
     </div>
 

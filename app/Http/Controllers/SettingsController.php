@@ -521,13 +521,42 @@ class SettingsController extends Controller
         $canSeeAll = $user->hasRole('System Administrator')
             || !empty(array_intersect($userRoleIds, $approverRoleIds));
 
-        $query = ImprestRequest::query();
+        $query = ImprestRequest::with('approvalStatus');
         if (!$canSeeAll) {
             $query->where('create_by_id', $user->id);
         }
 
+        $imprestRequests = $query->orderByDesc('id')->get();
+
+        $pendingStatuses = ['Submitted', 'Pending', 'Returned'];
+        $isPending = fn ($r) => in_array($r->approvalStatus?->status, $pendingStatuses);
+        $isApproved = fn ($r) => $r->approvalStatus?->status === 'Approved' || strtoupper($r->status ?? '') === 'APPROVED';
+        $isRejected = fn ($r) => in_array($r->approvalStatus?->status, ['Rejected', 'Discarded']);
+
+        $counts = [
+            'all' => $imprestRequests->count(),
+            'pending' => $imprestRequests->filter($isPending)->count(),
+            'approved' => $imprestRequests->filter($isApproved)->count(),
+            'rejected' => $imprestRequests->filter($isRejected)->count(),
+        ];
+
+        $statusFilter = $request->query('status', 'all');
+        if ($statusFilter === 'pending') {
+            $imprestRequests = $imprestRequests->filter($isPending)->values();
+        } elseif ($statusFilter === 'approved') {
+            $imprestRequests = $imprestRequests->filter($isApproved)->values();
+        } elseif ($statusFilter === 'rejected') {
+            $imprestRequests = $imprestRequests->filter($isRejected)->values();
+        } else {
+            // default view: items still needing action float to the top instead of
+            // getting buried under a growing, id-descending list
+            $imprestRequests = $imprestRequests->sortBy(fn ($r) => $isPending($r) ? 0 : 1)->values();
+        }
+
         $data = [
-            'imprest_requests' => $query->orderByDesc('id')->get(),
+            'imprest_requests' => $imprestRequests,
+            'status_filter' => $statusFilter,
+            'counts' => $counts,
         ];
         return view('pages.imprest.imprest_requests')->with($data);
     }

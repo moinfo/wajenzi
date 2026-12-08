@@ -17,6 +17,7 @@ class ProjectBoqTemplate extends Model
         'name',
         'description',
         'type',
+        'is_standard',
         'total_amount',
         'source_boq_id',
         'created_by',
@@ -24,6 +25,7 @@ class ProjectBoqTemplate extends Model
 
     protected $casts = [
         'total_amount' => 'decimal:2',
+        'is_standard' => 'boolean',
     ];
 
     public function sourceBoq(): BelongsTo

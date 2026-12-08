@@ -2,10 +2,27 @@
 
 @section('content')
     <div class="container-fluid">
+        @if (session('success'))
+            <div class="alert alert-success alert-dismissible fade show">
+                {{ session('success') }}
+                <button type="button" class="close" data-dismiss="alert">&times;</button>
+            </div>
+        @endif
+        @if (session('error'))
+            <div class="alert alert-danger alert-dismissible fade show">
+                {{ session('error') }}
+                <button type="button" class="close" data-dismiss="alert">&times;</button>
+            </div>
+        @endif
         <div class="row justify-content-center">
             <div class="col-md-12">
                 <div class="card">
-                    <div class="card-header">Leave Requests</div>
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>Leave Requests</span>
+                        @can('Leave Managements Summary')
+                            <a href="{{ route('leave_managements_summary') }}" class="btn btn-sm btn-primary">Leave Summary (6 Months)</a>
+                        @endcan
+                    </div>
 
                     <div class="card-body">
                         <table class="table">

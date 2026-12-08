@@ -44,6 +44,7 @@ class ReportsController extends Controller
             ['name'=>'Sales Report', 'route'=>'reports_sales_report', 'icon' => 'si si-book-open', 'badge' => 0],
             ['name'=>'Purchases Report', 'route'=>'reports_purchases_report', 'icon' => 'si si-book-open', 'badge' => 0],
             ['name'=>'Attendances Report', 'route'=>'reports_attendances_report', 'icon' => 'si si-clock', 'badge' => 0],
+            ['name'=>'System Usage Report', 'route'=>'reports_system_usage_report', 'icon' => 'si si-pointer', 'badge' => 0],
             ['name'=>'Daily Attendances Report', 'route'=>'reports_daily_attendances_report', 'icon' => 'si si-clock', 'badge' => 0],
             ['name'=>'Purchases By Supplier Report', 'route'=>'reports_purchases_by_supplier_report', 'icon' => 'si si-book-open', 'badge' => 0],
             ['name'=>'Departments', 'route'=>'hr_settings_departments', 'icon' => 'si si-book-open', 'badge' => 0],
@@ -101,6 +102,66 @@ class ReportsController extends Controller
             'reports' => $reports
         ];
         return view('pages.reports.reports_index')->with($data);
+    }
+
+    public function system_usage_report(Request $request)
+    {
+        $year = $_POST['year'] ?? now()->year;
+        $month = $_POST['month'] ?? now()->month;
+
+        $endDate = \Carbon\Carbon::create((int) $year, (int) $month, 1)->endOfMonth();
+        $startDate = $endDate->copy()->subMonths(5)->startOfMonth();
+
+        $sourceTables = \App\Support\SystemUsageMap::sourceTables();
+
+        $queries = [];
+        $bindings = [];
+        foreach ($sourceTables as $table => [$column, $module]) {
+            $queries[] = "SELECT {$column} AS uid, '{$table}' AS src, COUNT(*) AS cnt, MAX(created_at) AS last_at
+                FROM {$table}
+                WHERE created_at BETWEEN ? AND ? AND {$column} IS NOT NULL
+                GROUP BY {$column}";
+            $bindings[] = $startDate->toDateString();
+            $bindings[] = $endDate->toDateString();
+        }
+        $rows = DB::select(implode(' UNION ALL ', $queries), $bindings);
+
+        $usage = [];
+        foreach ($rows as $row) {
+            $uid = $row->uid;
+            $module = $sourceTables[$row->src][1];
+            if (!isset($usage[$uid])) {
+                $usage[$uid] = ['total' => 0, 'modules' => [], 'last_at' => null];
+            }
+            $usage[$uid]['total'] += $row->cnt;
+            $usage[$uid]['modules'][$module] = ($usage[$uid]['modules'][$module] ?? 0) + $row->cnt;
+            if (!$usage[$uid]['last_at'] || $row->last_at > $usage[$uid]['last_at']) {
+                $usage[$uid]['last_at'] = $row->last_at;
+            }
+        }
+
+        $summary = User::with(['department', 'roles'])->get()->map(function ($user) use ($usage) {
+            $u = $usage[$user->id] ?? ['total' => 0, 'modules' => [], 'last_at' => null];
+            $modules = $u['modules'];
+            arsort($modules);
+
+            return [
+                'user' => $user,
+                'total' => $u['total'],
+                'modules' => $modules,
+                'module_count' => count($modules),
+                'top_module' => array_key_first($modules),
+                'last_at' => $u['last_at'],
+            ];
+        })->sortByDesc('total')->values();
+
+        return view('pages.reports.reports_system_usage_report', [
+            'summary' => $summary,
+            'selectedYear' => (int) $year,
+            'selectedMonth' => (int) $month,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+        ]);
     }
 
     public function statutory_category_report(Request $request){
