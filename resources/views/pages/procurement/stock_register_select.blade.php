@@ -20,8 +20,14 @@
                     <p class="text-muted text-center py-4">No sites found.</p>
                 @else
                     <div class="row">
+                        <div class="col-md-5 mb-3">
+                            <input type="search" id="site-search" class="form-control" placeholder="Search site..." autocomplete="off">
+                        </div>
+                    </div>
+                    <p class="text-muted text-center py-4" id="site-none" style="display: none;">No site matches your search.</p>
+                    <div class="row">
                         @foreach($sites as $site)
-                            <div class="col-md-4 col-lg-3">
+                            <div class="col-md-4 col-lg-3 site-card" data-search="{{ mb_strtolower($site->name . ' ' . $site->location) }}">
                                 <a href="{{ route('stock_register', $site->id) }}" class="block block-rounded block-link-shadow text-center">
                                     <div class="block-content block-content-full">
                                         <i class="fa fa-warehouse fa-2x {{ $counts->get($site->id) ? 'text-primary' : 'text-muted' }} mb-2"></i>
@@ -37,4 +43,21 @@
         </div>
     </div>
 </div>
+@endsection
+
+@section('js_after')
+<script>
+    // Every word typed must appear in the site's name or location
+    $('#site-search').on('input', function () {
+        var words = this.value.toLowerCase().split(/\s+/).filter(Boolean);
+        var shown = 0;
+        $('.site-card').each(function () {
+            var text = String($(this).data('search'));
+            var match = words.every(function (word) { return text.indexOf(word) !== -1; });
+            $(this).toggle(match);
+            if (match) shown++;
+        });
+        $('#site-none').toggle(shown === 0);
+    });
+</script>
 @endsection
