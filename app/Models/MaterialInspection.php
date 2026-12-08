@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RingleSoft\LaravelProcessApproval\Contracts\ApprovableModel;
 use RingleSoft\LaravelProcessApproval\Enums\ApprovalStatusEnum;
@@ -192,6 +194,16 @@ class MaterialInspection extends Model implements ApprovableModel
         return $this->overall_result === 'conditional';
     }
 
+    // The package ignores the "active" flag; switched-off steps must not be asked for
+    public function approvalFlowSteps(): Collection
+    {
+        return \RingleSoft\LaravelProcessApproval\Models\ProcessApprovalFlowStep::query()
+            ->whereHas('processApprovalFlow', fn ($flow) => $flow->where('approvable_type', self::getApprovableType()))
+            ->where('active', 1)
+            ->orderBy('order')->orderBy('id')
+            ->get();
+    }
+
     // Every approval is a signature on the inspection form
     public function approve($comment = null, ?Authenticatable $user = null): \RingleSoft\LaravelProcessApproval\Models\ProcessApproval|bool|RedirectResponse
     {
@@ -247,6 +259,39 @@ class MaterialInspection extends Model implements ApprovableModel
         return true;
     }
 
+    public function items(): HasMany
+    {
+        return $this->hasMany(MaterialInspectionItem::class, 'material_inspection_id');
+    }
+
+    /**
+     * What this inspection puts into stock, one entry per purchase order line.
+     * Null when the accepted total cannot be told apart line by line.
+     */
+    public function stockLines(): ?Collection
+    {
+        $items = $this->items()->with('purchaseItem')->get();
+        if ($items->isNotEmpty()) {
+            return $items->filter(fn ($item) => $item->purchaseItem && $item->quantity_accepted > 0)
+                ->map(fn ($item) => ['line' => $item->purchaseItem, 'quantity' => (float) $item->quantity_accepted])
+                ->values();
+        }
+
+        // Inspections recorded as a single total
+        $lines = $this->supplierReceiving?->purchase?->purchaseItems ?? collect();
+        if ($lines->count() === 1) {
+            return collect([['line' => $lines->first(), 'quantity' => (float) $this->quantity_accepted]]);
+        }
+
+        $delivered = $this->supplierReceiving?->items;
+        $split = $lines->map(fn ($line) => [
+            'line' => $line,
+            'quantity' => (float) ($delivered ? ($delivered[$line->id] ?? 0) : $line->quantity_received),
+        ])->filter(fn ($row) => $row['quantity'] > 0)->values();
+
+        return abs($split->sum('quantity') - (float) $this->quantity_accepted) < 0.01 ? $split : null;
+    }
+
     /**
      * Update inventory stock with accepted materials
      */
@@ -257,52 +302,7 @@ class MaterialInspection extends Model implements ApprovableModel
         }
 
         DB::transaction(function () {
-            // The inspection records one total, so it can only be named after the
-            // goods when the order has a single line
-            $lines = $this->supplierReceiving?->purchase?->purchaseItems;
-            $line = $lines && $lines->count() === 1 ? $lines->first() : null;
-            $boqItemId = $this->boq_item_id ?: $line?->boq_item_id;
-
-            // A material is required by the inventory's foreign key
-            $material = $line && filled($line->description)
-                ? ProjectMaterial::firstOrCreate(
-                    ['name' => mb_substr($line->description, 0, 255), 'unit' => $line->unit ?: 'pcs'],
-                    ['current_price' => $line->unit_price ?? 0]
-                )
-                : ProjectMaterial::firstOrCreate(['name' => 'General Material'], ['unit' => 'pcs', 'current_price' => 0]);
-
-            $siteId = $this->supplierReceiving?->purchase?->materialRequest?->site_id
-                ?: Site::soleIdFor($this->project_id);
-
-            // Kept per site; stock outside the BOQ is also kept apart per material
-            $inventory = ProjectMaterialInventory::firstOrCreate(
-                ['project_id' => $this->project_id, 'site_id' => $siteId, 'boq_item_id' => $boqItemId]
-                    + ($boqItemId ? [] : ['material_id' => $material->id]),
-                ['material_id' => $material->id, 'quantity' => 0, 'quantity_used' => 0]
-            );
-
-            // Update inventory quantity
-            $inventory->increment('quantity', $this->quantity_accepted);
-            $inventory->last_updated_at = now();
-            $inventory->save();
-
-            // Create material movement record
-            ProjectMaterialMovement::create([
-                'movement_number' => ProjectMaterialMovement::generateMovementNumber(),
-                'project_id' => $this->project_id,
-                'site_id' => $inventory->site_id,
-                'boq_item_id' => $boqItemId,
-                'inventory_id' => $inventory->id,
-                'movement_type' => 'received',
-                'quantity' => $this->quantity_accepted,
-                'unit' => $this->boqItem?->unit ?? $material->unit,
-                'reference_type' => self::class,
-                'reference_id' => $this->id,
-                'movement_date' => now(),
-                'notes' => "Materials received from inspection {$this->inspection_number}",
-                'performed_by' => auth()->id() ?? $this->inspector_id,
-                'balance_after' => $inventory->quantity - $inventory->quantity_used
-            ]);
+            $this->bookStock();
 
             // Update BOQ item received quantity
             if ($this->boqItem) {
@@ -315,6 +315,84 @@ class MaterialInspection extends Model implements ApprovableModel
             $this->stock_updated_at = now();
             $this->save();
         });
+    }
+
+    /** Adds each accepted item to the site's stock under its own name. */
+    public function bookStock($date = null, ?int $userId = null): void
+    {
+        $lines = $this->stockLines();
+        if ($lines === null) {
+            throw new \DomainException('Record the accepted quantity of each item before approving this inspection.');
+        }
+
+        $siteId = $this->supplierReceiving?->purchase?->materialRequest?->site_id
+            ?: Site::soleIdFor($this->project_id);
+
+        foreach ($lines as ['line' => $line, 'quantity' => $quantity]) {
+            $boqItemId = $line->boq_item_id ?: ($lines->count() === 1 ? $this->boq_item_id : null);
+            $unit = $line->unit ?: 'pcs';
+
+            // A material is required by the inventory's foreign key
+            $material = ProjectMaterial::firstOrCreate(
+                ['name' => mb_substr($line->description ?: "Purchase item {$line->id}", 0, 255), 'unit' => $unit],
+                ['current_price' => $line->unit_price ?? 0]
+            );
+
+            // Kept per site; stock outside the BOQ is also kept apart per material
+            $inventory = ProjectMaterialInventory::firstOrCreate(
+                ['project_id' => $this->project_id, 'site_id' => $siteId, 'boq_item_id' => $boqItemId]
+                    + ($boqItemId ? [] : ['material_id' => $material->id]),
+                ['material_id' => $material->id, 'quantity' => 0, 'quantity_used' => 0]
+            );
+
+            $inventory->increment('quantity', $quantity);
+            $inventory->last_updated_at = now();
+            $inventory->save();
+
+            ProjectMaterialMovement::create([
+                'movement_number' => ProjectMaterialMovement::generateMovementNumber(),
+                'project_id' => $this->project_id,
+                'site_id' => $inventory->site_id,
+                'boq_item_id' => $boqItemId,
+                'inventory_id' => $inventory->id,
+                'movement_type' => 'received',
+                'quantity' => $quantity,
+                'unit' => $unit,
+                'reference_type' => self::class,
+                'reference_id' => $this->id,
+                'movement_date' => $date ?? now(),
+                'notes' => "Materials received from inspection {$this->inspection_number}",
+                'performed_by' => $userId ?? auth()->id() ?? $this->inspector_id,
+                'balance_after' => $inventory->quantity - $inventory->quantity_used
+            ]);
+        }
+    }
+
+    /**
+     * Item-by-item quantities for a delivery. Without them, a delivery accepted in
+     * full (or of a single item) can still be split; a part rejection cannot.
+     */
+    public static function itemsFromInput(SupplierReceiving $receiving, ?array $input, float $delivered, float $accepted): ?array
+    {
+        $lines = $receiving->purchase?->purchaseItems ?? collect();
+
+        if ($input) {
+            return $lines->map(fn ($line) => [
+                'purchase_item_id' => $line->id,
+                'quantity_delivered' => (float) ($input[$line->id]['delivered'] ?? 0),
+                'quantity_accepted' => (float) ($input[$line->id]['accepted'] ?? 0),
+            ])->filter(fn ($row) => $row['quantity_delivered'] > 0)->values()->all();
+        }
+
+        if ($lines->count() === 1) {
+            return [['purchase_item_id' => $lines->first()->id, 'quantity_delivered' => $delivered, 'quantity_accepted' => $accepted]];
+        }
+
+        $split = $lines->mapWithKeys(fn ($line) => [$line->id => $receiving->deliveredQuantity($line)])->filter();
+
+        return abs($split->sum() - $delivered) < 0.01 && abs($delivered - $accepted) < 0.01
+            ? $split->map(fn ($qty, $id) => ['purchase_item_id' => $id, 'quantity_delivered' => $qty, 'quantity_accepted' => $qty])->values()->all()
+            : null;
     }
 
     // Status helpers

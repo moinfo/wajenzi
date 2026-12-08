@@ -93,6 +93,7 @@
                                     <th class="text-center">Unit</th>
                                     <th class="text-right">Qty Ordered</th>
                                     <th class="text-right">Qty Received</th>
+                                    <th class="text-right">Accepted</th>
                                     <th class="text-center">Status</th>
                                 </tr>
                             </thead>
@@ -105,6 +106,8 @@
                                         <td class="text-center">{{ $pItem->unit }}</td>
                                         <td class="text-right">{{ number_format($pItem->quantity, 2) }}</td>
                                         <td class="text-right">{{ number_format($pItem->quantity_received, 2) }}</td>
+                                        @php $inspected = $approval_data->items->firstWhere('purchase_item_id', $pItem->id); @endphp
+                                        <td class="text-right font-w600">{{ $inspected ? number_format($inspected->quantity_accepted, 2) : '-' }}</td>
                                         <td class="text-center">
                                             <span class="badge badge-{{ $pItem->status_badge_class ?? 'secondary' }}">
                                                 {{ ucfirst($pItem->status ?? 'pending') }}

@@ -312,6 +312,7 @@ class PurchaseApiController extends Controller
                     'quantity_ordered' => $totalOrdered,
                     'quantity_delivered' => $totalDelivered,
                     'status' => 'pending',
+                    'items' => $quantitiesByItemId->filter()->all(),
                 ]);
 
                 if ($request->hasFile('file')) {

@@ -261,6 +261,16 @@ class MaterialInspectionController extends Controller
                 ], 422);
             }
 
+            $items = MaterialInspection::itemsFromInput($receiving, $request->input('items'),
+                (float) $validated['quantity_delivered'], (float) $validated['quantity_accepted']);
+
+            if ($items === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This delivery has several items. Inspect it on the web to record each accepted quantity.',
+                ], 422);
+            }
+
             // Collect the fixed checklist keys into a bool map. Unknown keys
             // are dropped; missing keys default to false.
             $rawChecklist = $validated['criteria_checklist'] ?? [];
@@ -270,7 +280,7 @@ class MaterialInspectionController extends Controller
                 $criteriaChecklist[$key] = filter_var($value, FILTER_VALIDATE_BOOLEAN);
             }
 
-            $inspection = DB::transaction(function () use ($validated, $criteriaChecklist, $receiving, $request) {
+            $inspection = DB::transaction(function () use ($validated, $criteriaChecklist, $receiving, $request, $items) {
                 $inspection = MaterialInspection::create([
                     'supplier_receiving_id' => $validated['supplier_receiving_id'],
                     'project_id' => $validated['project_id'],
@@ -286,6 +296,8 @@ class MaterialInspectionController extends Controller
                     'inspector_id' => $request->user()->id,
                     'status' => 'pending',
                 ]);
+
+                $inspection->items()->createMany($items);
 
                 // Update receiving status (mirrors web).
                 $receiving->status = 'received';

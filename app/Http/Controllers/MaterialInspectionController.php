@@ -129,10 +129,29 @@ class MaterialInspectionController extends Controller
             'quantity_delivered' => 'required|numeric|min:0',
             'quantity_accepted' => 'required|numeric|min:0|lte:quantity_delivered',
             'overall_condition' => 'required|in:excellent,good,acceptable,poor,rejected',
-            'inspection_notes' => 'nullable|string'
+            'inspection_notes' => 'nullable|string',
+            'items' => 'nullable|array',
+            'items.*.delivered' => 'required|numeric|min:0',
+            'items.*.accepted' => 'required|numeric|min:0',
         ]);
 
-        $receiving = SupplierReceiving::findOrFail($request->supplier_receiving_id);
+        $receiving = SupplierReceiving::with('purchase.purchaseItems')->findOrFail($request->supplier_receiving_id);
+
+        $items = MaterialInspection::itemsFromInput($receiving, $request->input('items'),
+            (float) $request->quantity_delivered, (float) $request->quantity_accepted);
+
+        if ($items === null || collect($items)->contains(fn ($row) => $row['quantity_accepted'] > $row['quantity_delivered'])) {
+            $this->notify('Enter each item\'s delivered and accepted quantity; accepted cannot exceed delivered.', 'Error', 'error');
+            return back()->withInput();
+        }
+
+        // The totals always follow the items
+        if ($items) {
+            $request->merge([
+                'quantity_delivered' => collect($items)->sum('quantity_delivered'),
+                'quantity_accepted' => collect($items)->sum('quantity_accepted'),
+            ]);
+        }
 
         if (blank(auth()->user()->file)) {
             $this->notify(MaterialInspection::SIGNATURE_REQUIRED, 'Error', 'error');
@@ -165,6 +184,8 @@ class MaterialInspectionController extends Controller
                 'inspector_id' => auth()->id(),
                 'status' => 'pending'
             ]);
+
+            $inspection->items()->createMany($items);
 
             // Update receiving status
             $receiving->status = 'received';

@@ -281,6 +281,8 @@
                                 <th class="text-center">Unit</th>
                                 <th class="text-right">Ordered</th>
                                 <th class="text-right">Received</th>
+                                <th class="text-right" style="width: 130px;">Delivered Now</th>
+                                <th class="text-right" style="width: 130px;">Accepted</th>
                                 <th class="text-center">Status</th>
                             </tr>
                         </thead>
@@ -293,6 +295,15 @@
                                 <td class="text-center">{{ $pItem->unit }}</td>
                                 <td class="text-right">{{ number_format($pItem->quantity, 2) }}</td>
                                 <td class="text-right font-weight-bold">{{ number_format($pItem->quantity_received, 2) }}</td>
+                                @php $now = $receiving->deliveredQuantity($pItem); @endphp
+                                <td>
+                                    <input type="number" step="0.01" min="0" required class="form-control form-control-sm text-right item-delivered"
+                                        name="items[{{ $pItem->id }}][delivered]" value="{{ old("items.{$pItem->id}.delivered", $now) }}">
+                                </td>
+                                <td>
+                                    <input type="number" step="0.01" min="0" required class="form-control form-control-sm text-right item-accepted"
+                                        name="items[{{ $pItem->id }}][accepted]" value="{{ old("items.{$pItem->id}.accepted", $now) }}">
+                                </td>
                                 <td class="text-center">
                                     <span class="badge badge-{{ $pItem->status_badge_class }}">{{ ucfirst($pItem->status ?? 'pending') }}</span>
                                 </td>
@@ -304,7 +315,7 @@
                                 <td colspan="4" class="text-right"><strong>Totals</strong></td>
                                 <td class="text-right"><strong>{{ number_format($receiving->quantity_ordered, 2) }}</strong></td>
                                 <td class="text-right"><strong>{{ number_format($receiving->quantity_delivered, 2) }}</strong></td>
-                                <td></td>
+                                <td colspan="3"><small class="text-muted">Enter what was accepted for each item.</small></td>
                             </tr>
                         </tfoot>
                     </table>
@@ -607,7 +618,23 @@
         document.getElementById('rejection_reason').required = false;
     }
 
+    // The totals are the sum of the item lines
+    function sumItems() {
+        const total = selector => Array.from(document.querySelectorAll(selector))
+            .reduce((sum, input) => sum + (parseFloat(input.value) || 0), 0).toFixed(2);
+
+        document.getElementById('quantity_delivered').value = total('.item-delivered');
+        document.getElementById('quantity_accepted').value = total('.item-accepted');
+        updateQuantities();
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
+        const lines = document.querySelectorAll('.item-delivered, .item-accepted');
+        if (lines.length) {
+            lines.forEach(input => input.addEventListener('input', sumItems));
+            ['quantity_delivered', 'quantity_accepted'].forEach(id => document.getElementById(id).readOnly = true);
+            sumItems();
+        }
         updateQuantities();
     });
 

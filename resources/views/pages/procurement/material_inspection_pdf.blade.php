@@ -33,6 +33,16 @@
         <tr><th>Rejected</th><td>{{ number_format($inspection->quantity_rejected, 2) }}</td><th>Condition / Result</th><td>{{ ucfirst($inspection->overall_condition) }} / {{ ucfirst($inspection->overall_result) }}</td></tr>
     </table>
 
+    @if($lines = $inspection->stockLines())
+        <h3>Items</h3>
+        <table>
+            <tr><th>Material</th><th>Unit</th><th class="right">Accepted</th></tr>
+            @foreach($lines as $row)
+                <tr><td>{{ $row['line']->description }}</td><td>{{ $row['line']->unit }}</td><td class="right">{{ number_format($row['quantity'], 2) }}</td></tr>
+            @endforeach
+        </table>
+    @endif
+
     @if($inspection->criteria_checklist)
         <h3>Checklist</h3>
         <table>

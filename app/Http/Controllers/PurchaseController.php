@@ -407,6 +407,7 @@ class PurchaseController extends Controller
                 'quantity_ordered' => $totalOrdered,
                 'quantity_delivered' => $totalDelivered,
                 'status' => 'pending',
+                'items' => collect($items)->map(fn ($item) => (float) ($item['quantity'] ?? 0))->filter()->all(),
             ]);
 
             if ($request->hasFile('file')) {

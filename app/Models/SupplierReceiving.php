@@ -16,6 +16,7 @@ class SupplierReceiving extends Model
     public $incrementing = false;
 
     protected $fillable = [
+        'items',
         'id',
         'receiving_number',
         'purchase_id',
@@ -37,6 +38,7 @@ class SupplierReceiving extends Model
     ];
 
     protected $casts = [
+        'items' => 'array',
         'date' => 'date',
         'quantity_ordered' => 'decimal:2',
         'quantity_delivered' => 'decimal:2'
@@ -281,5 +283,11 @@ class SupplierReceiving extends Model
     public function scopeInspected($query)
     {
         return $query->where('status', 'inspected');
+    }
+
+    // How much of an order line came in this delivery; older deliveries did not record it
+    public function deliveredQuantity(PurchaseItem $line): float
+    {
+        return (float) ($this->items ? ($this->items[$line->id] ?? 0) : $line->quantity_received);
     }
 }
