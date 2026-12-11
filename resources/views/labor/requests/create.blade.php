@@ -31,6 +31,16 @@
                     <div class="row">
                         <div class="col-md-6">
                             <div class="form-group">
+                                <label for="site_id">Site</label>
+                                <select name="site_id" id="site_id" class="form-control">
+                                    <option value="">Search Site</option>
+                                    @foreach($sites as $site)
+                                        <option value="{{ $site->id }}" data-project="{{ $site->project_id }}" @selected(old('site_id') == $site->id)>{{ $site->name }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted" id="site-hint"></small>
+                            </div>
+                            <div class="form-group">
                                 <label for="project_id">Project <span class="text-danger">*</span></label>
                                 <select name="project_id" id="project_id" class="form-control select2" required>
                                     <option value="">Select Project</option>
@@ -109,6 +119,7 @@
                         </div>
                     </div>
 
+                    @if(\App\Models\LaborRequest::userCanSetPrice(auth()->user()))
                     <div class="row">
                         <div class="col-md-4">
                             <div class="form-group">
@@ -143,6 +154,8 @@
                             placeholder="e.g., 20% mobilization, 30% at 50% completion, 30% at 90%, 20% after final inspection">{{ old('payment_terms') }}</textarea>
                     </div>
 
+                    @endif
+
                     <div class="form-group">
                         <label for="artisan_assessment">Artisan Assessment Notes</label>
                         <textarea name="artisan_assessment" id="artisan_assessment" class="form-control" rows="3"
@@ -170,6 +183,33 @@
 <script>
     $(document).ready(function() {
         $('.select2').select2({ width: '100%' });
+
+        // Picking a site fills in its project; picking a project keeps only its site
+        var $site = $('#site_id'), $project = $('#project_id');
+        $site.select2({ width: '100%', placeholder: 'Search Site', allowClear: true });
+
+        function siteProject() {
+            return String($site.find('option:selected').data('project') || '');
+        }
+
+        $site.on('change', function () {
+            var projectId = siteProject();
+            if (projectId && projectId !== String($project.val() || '')) {
+                $project.val(projectId).trigger('change');
+            }
+        });
+
+        function syncSite() {
+            var projectId = String($project.val() || '');
+            var $matching = $site.find('option[data-project="' + projectId + '"]');
+            if (!projectId || siteProject() !== projectId) {
+                $site.val($matching.length === 1 ? $matching.val() : '').trigger('change.select2');
+            }
+            $('#site-hint').text(projectId && !$matching.length ? 'This project has no site' : '');
+        }
+
+        syncSite();
+        $project.on('change', syncSite);
         $('.datepicker').datepicker({
             format: 'yyyy-mm-dd',
             autoclose: true,

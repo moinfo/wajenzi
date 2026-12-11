@@ -28,6 +28,7 @@ class LaborRequest extends Model implements ApprovableModel
         'id',
         'request_number',
         'project_id',
+        'site_id',
         'construction_phase_id',
         'phase_area',
         'phase_specification',
@@ -59,6 +60,27 @@ class LaborRequest extends Model implements ApprovableModel
     ];
 
     public const PHASE_AREAS = ['Substructure', 'Superstructure', 'Finishing', 'Landscaping'];
+
+    /** Roles that request labour but leave the price and terms to others */
+    public const UNPRICED_ROLES = ['Civil Engineer', 'Service Engineer', 'Site Supervisor'];
+
+    /** Roles that may always set the price, even alongside an unpriced role */
+    public const PRICING_ROLES = ['System Administrator', 'Managing Director', 'Procurement Officer', 'General Manager'];
+
+    /**
+     * Whether a user sees and fills the price, negotiated amount,
+     * materials included and payment terms on the request form.
+     */
+    public static function userCanSetPrice($user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        $roles = $user->roles->pluck('name');
+
+        return $roles->intersect(self::PRICING_ROLES)->isNotEmpty()
+            || $roles->intersect(self::UNPRICED_ROLES)->isEmpty();
+    }
 
     protected $casts = [
         'materials_list' => 'array',
@@ -130,6 +152,11 @@ class LaborRequest extends Model implements ApprovableModel
     }
 
     // Relationships
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
@@ -158,6 +185,11 @@ class LaborRequest extends Model implements ApprovableModel
     public function contract(): HasOne
     {
         return $this->hasOne(LaborContract::class, 'labor_request_id');
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(LaborRequestComment::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function quotes(): HasMany
@@ -221,6 +253,25 @@ class LaborRequest extends Model implements ApprovableModel
             'pending' => "Quotes sent by {$this->selectionSender?->name} · Waiting for Managing Director",
             'returned' => 'Quotes returned to Procurement',
             'approved' => 'Artisan approved',
+            default => null,
+        };
+    }
+
+    /**
+     * Where the artisan quotes stand with the MD, as [label, badge class],
+     * or null before the request reaches artisan selection.
+     */
+    public function getQuotationStatusAttribute(): ?array
+    {
+        if (!$this->isApproved() && !$this->isContracted()) {
+            return null;
+        }
+
+        return match ($this->selection_status) {
+            null => ['Quotes not sent to MD', 'secondary'],
+            'pending' => ['Quotes pending MD approval', 'warning'],
+            'returned' => ['Quotes returned by MD', 'danger'],
+            'approved' => ['Quotes approved by MD', 'success'],
             default => null,
         };
     }

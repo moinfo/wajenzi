@@ -6,6 +6,7 @@ use App\Classes\Utility;
 use App\Models\Approval;
 use App\Models\LaborRequest;
 use App\Models\Project;
+use App\Models\Site;
 use App\Models\Supplier;
 use App\Services\ApprovalService;
 use Illuminate\Http\Request;
@@ -71,6 +72,7 @@ class LaborRequestController extends Controller
 
         return view('labor.requests.create')->with([
             'projects' => $projects,
+            'sites' => Site::whereNotNull('project_id')->orderBy('name')->get(['id', 'name', 'project_id']),
             'artisans' => $artisans,
             'selectedProject' => $request->project_id
         ]);
@@ -88,10 +90,11 @@ class LaborRequestController extends Controller
 
         $request->validate([
             'project_id' => 'required|exists:projects,id',
+            'site_id' => ['nullable', Rule::exists('sites', 'id')->where('project_id', $request->project_id)],
             'phase_area' => ['required', Rule::in(LaborRequest::PHASE_AREAS)],
             'phase_specification' => 'nullable|string|max:255',
             'work_description' => 'required|string|min:10',
-            'proposed_amount' => 'required|numeric|min:0'
+            'proposed_amount' => [LaborRequest::userCanSetPrice($request->user()) ? 'required' : 'nullable', 'numeric', 'min:0'],
         ]);
 
         try {
@@ -109,6 +112,7 @@ class LaborRequestController extends Controller
 
             $laborRequest = LaborRequest::create([
                 'project_id' => $request->project_id,
+                'site_id' => $request->site_id,
                 'phase_area' => $request->phase_area,
                 'phase_specification' => $request->phase_specification,
                 'work_description' => $request->work_description,
@@ -118,13 +122,9 @@ class LaborRequestController extends Controller
                 'end_date' => $request->end_date,
                 'artisan_assessment' => $request->artisan_assessment,
                 'materials_list' => $materialsList,
-                'materials_included' => $request->boolean('materials_included'),
-                'proposed_amount' => Utility::strip_commas($request->proposed_amount),
-                'negotiated_amount' => $request->negotiated_amount ? Utility::strip_commas($request->negotiated_amount) : null,
                 'currency' => $request->currency ?? 'TZS',
-                'payment_terms' => $request->payment_terms,
                 'status' => 'draft'
-            ]);
+            ] + $this->pricing($request));
 
             $send = $request->input('action') === 'send';
             if ($send) {
@@ -157,7 +157,8 @@ class LaborRequestController extends Controller
             'contract.paymentPhases',
             'quotes.artisan',
             'selectionSender',
-            'selectionDecider'
+            'selectionDecider',
+            'comments.user'
         ])->findOrFail($id);
 
         return view('labor.requests.show')->with([
@@ -187,6 +188,24 @@ class LaborRequestController extends Controller
     }
 
     /**
+     * Price, negotiated amount, materials included and payment terms,
+     * only from users who may set them (engineers and supervisors don't)
+     */
+    private function pricing(Request $request): array
+    {
+        if (!LaborRequest::userCanSetPrice($request->user())) {
+            return [];
+        }
+
+        return [
+            'materials_included' => $request->boolean('materials_included'),
+            'proposed_amount' => Utility::strip_commas($request->proposed_amount) ?: 0,
+            'negotiated_amount' => $request->negotiated_amount ? Utility::strip_commas($request->negotiated_amount) : null,
+            'payment_terms' => $request->payment_terms,
+        ];
+    }
+
+    /**
      * Update labor request
      */
     public function update(Request $request, $id)
@@ -201,7 +220,7 @@ class LaborRequestController extends Controller
             'phase_area' => ['required', Rule::in(LaborRequest::PHASE_AREAS)],
             'phase_specification' => 'nullable|string|max:255',
             'work_description' => 'required|string|min:10',
-            'proposed_amount' => 'required|numeric|min:0'
+            'proposed_amount' => [LaborRequest::userCanSetPrice($request->user()) ? 'required' : 'nullable', 'numeric', 'min:0'],
         ]);
 
         try {
@@ -225,11 +244,7 @@ class LaborRequestController extends Controller
                 'end_date' => $request->end_date,
                 'artisan_assessment' => $request->artisan_assessment,
                 'materials_list' => $materialsList,
-                'materials_included' => $request->boolean('materials_included'),
-                'proposed_amount' => Utility::strip_commas($request->proposed_amount),
-                'negotiated_amount' => $request->negotiated_amount ? Utility::strip_commas($request->negotiated_amount) : null,
-                'payment_terms' => $request->payment_terms
-            ]);
+            ] + $this->pricing($request));
 
             $this->notify('Labor request updated', 'Success', 'success');
             return redirect()->route('labor.requests.index');

@@ -37,6 +37,9 @@
                             <span class="badge badge-{{ $request->status_badge_class }} badge-lg">
                                 {{ ucfirst($request->status) }}
                             </span>
+                            @if($request->quotation_status)
+                                <span class="badge badge-{{ $request->quotation_status[1] }} badge-lg">{{ $request->quotation_status[0] }}</span>
+                            @endif
                         </div>
                     </div>
                     <div class="block-content">
@@ -45,6 +48,7 @@
                         @endif
                         <div class="row">
                             <div class="col-md-6">
+                                <p><strong>Site:</strong> {{ $request->site?->name ?? 'N/A' }}</p>
                                 <p><strong>Project:</strong> {{ $request->project?->project_name }}</p>
                                 <p><strong>Phase Area:</strong> {{ $request->phase_label ?? 'N/A' }}</p>
                                 <p><strong>Phase Specification:</strong> {{ $request->phase_specification ?? 'N/A' }}</p>
@@ -191,27 +195,36 @@
             @include('labor.requests._quotes')
         @endif
 
-        @php $comments = $request->approvals->filter(fn($approval) => filled($approval->comment))->sortBy('created_at'); @endphp
+        @php
+            // Approval comments and the artisan selection discussion, oldest first
+            $comments = $request->approvals->filter(fn($approval) => filled($approval->comment))
+                ->map(fn($approval) => (object) [
+                    'name' => $approval->user?->name ?? $approval->approver_name,
+                    'stage' => $approval->approval_action,
+                    'comment' => $approval->comment,
+                    'at' => $approval->created_at,
+                ])
+                ->concat($request->comments->map(fn($comment) => (object) [
+                    'name' => $comment->user?->name,
+                    'stage' => $comment->stage,
+                    'comment' => $comment->comment,
+                    'at' => $comment->created_at,
+                ]))
+                ->sortBy('at');
+        @endphp
         <div class="block">
             <div class="block-header block-header-default">
                 <h3 class="block-title"><i class="fa fa-comments"></i> Comments</h3>
             </div>
             <div class="block-content">
-                @if(filled($request->selection_comment))
+                @forelse($comments as $comment)
                     <div class="mb-3">
-                        <strong>{{ $request->selectionDecider?->name }}</strong>
-                        <small class="text-muted">Artisan selection &middot; {{ $request->selection_decided_at?->format('Y-m-d H:i') }}</small>
-                        <p class="bg-light p-2 rounded mb-0">{{ $request->selection_comment }}</p>
-                    </div>
-                @endif
-                @forelse($comments as $approval)
-                    <div class="mb-3">
-                        <strong>{{ $approval->user?->name ?? $approval->approver_name }}</strong>
-                        <small class="text-muted">{{ $approval->approval_action }} &middot; {{ $approval->created_at?->format('Y-m-d H:i') }}</small>
-                        <p class="bg-light p-2 rounded mb-0">{{ $approval->comment }}</p>
+                        <strong>{{ $comment->name }}</strong>
+                        <small class="text-muted">{{ $comment->stage }} &middot; {{ $comment->at?->format('Y-m-d H:i') }}</small>
+                        <p class="bg-light p-2 rounded mb-0">{{ $comment->comment }}</p>
                     </div>
                 @empty
-                    @if(blank($request->selection_comment))<p class="text-muted">No comments yet</p>@endif
+                    <p class="text-muted">No comments yet</p>
                 @endforelse
             </div>
         </div>

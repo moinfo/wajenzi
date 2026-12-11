@@ -8,9 +8,26 @@
 <div class="block" id="artisan-quotes">
     <div class="block-header block-header-default">
         <h3 class="block-title"><i class="fa fa-users"></i> Artisan Quotes ({{ $quotes->count() }})</h3>
-        <div class="block-options"><span class="text-muted">{{ $request->stage_label }}</span></div>
+        <div class="block-options">
+            @if($request->quotation_status)
+                <span class="badge badge-{{ $request->quotation_status[1] }}">{{ $request->quotation_status[0] }}</span>
+            @endif
+            @if($request->selection_status === 'pending' && $request->selection_sent_at)
+                <small class="text-muted ml-1">sent {{ $request->selection_sent_at->format('Y-m-d H:i') }}</small>
+            @elseif(in_array($request->selection_status, ['approved', 'returned'], true) && $request->selection_decided_at)
+                <small class="text-muted ml-1">{{ $request->selectionDecider?->name }} &middot; {{ $request->selection_decided_at->format('Y-m-d H:i') }}</small>
+            @endif
+        </div>
     </div>
     <div class="block-content">
+        @php $lastMdComment = $request->selection_status === 'returned' ? $request->comments->where('stage', 'Returned to Procurement')->last() : null; @endphp
+        @if($lastMdComment)
+            <div class="alert alert-warning">
+                <strong><i class="fa fa-undo"></i> Returned by {{ $lastMdComment->user?->name ?? 'MD' }}</strong>
+                <small class="text-muted">&middot; {{ $lastMdComment->created_at?->format('Y-m-d H:i') }}</small>
+                <div>{{ $lastMdComment->comment }}</div>
+            </div>
+        @endif
         @if($canPrepare)
             <form method="post" action="{{ route('labor.requests.quotes.store', $request->id) }}" enctype="multipart/form-data" class="row mb-3">
                 @csrf
@@ -87,6 +104,8 @@
         @if($canPrepare)
             <form method="post" action="{{ route('labor.requests.quotes.send', $request->id) }}" id="selection-form" class="text-right mb-3">
                 @csrf
+                <textarea name="comment" class="form-control mb-2" rows="2" maxlength="1000" required
+                    placeholder="Why do you recommend this artisan? (required)">{{ old('comment') }}</textarea>
                 <button type="submit" class="btn btn-success" @disabled($quotes->count() < $minQuotes)>
                     <i class="fa fa-paper-plane"></i> Send to MD
                 </button>

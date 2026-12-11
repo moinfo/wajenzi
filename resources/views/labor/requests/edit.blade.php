@@ -35,6 +35,10 @@
                                 <input type="text" class="form-control" value="{{ $request->project?->project_name }}" disabled>
                                 <small class="text-muted">Project cannot be changed</small>
                             </div>
+                            <div class="form-group">
+                                <label>Site</label>
+                                <input type="text" class="form-control" value="{{ $request->site?->name ?? 'N/A' }}" disabled>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <div class="form-group">
@@ -103,6 +107,7 @@
                         </div>
                     </div>
 
+                    @if(\App\Models\LaborRequest::userCanSetPrice(auth()->user()))
                     <div class="row">
                         <div class="col-md-4">
                             <div class="form-group">
@@ -136,6 +141,8 @@
                         <textarea name="payment_terms" id="payment_terms" class="form-control" rows="2"
                             placeholder="e.g., 20% mobilization, 30% at 50% completion, 30% at 90%, 20% after final inspection">{{ old('payment_terms', $request->payment_terms) }}</textarea>
                     </div>
+
+                    @endif
 
                     <div class="form-group">
                         <label for="artisan_assessment">Artisan Assessment Notes</label>

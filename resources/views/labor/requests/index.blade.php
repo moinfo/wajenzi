@@ -110,6 +110,9 @@
                                         <span class="badge badge-{{ $request->status_badge_class }}">
                                             {{ ucfirst($request->status) }}
                                         </span>
+                                        @if($request->quotation_status)
+                                            <br><span class="badge badge-{{ $request->quotation_status[1] }} mt-1">{{ $request->quotation_status[0] }}</span>
+                                        @endif
                                         @if($request->stage_label)
                                             <br><small class="text-muted">{{ $request->stage_label }}</small>
                                         @endif

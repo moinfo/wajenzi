@@ -63,13 +63,22 @@ class LaborQuoteController extends Controller
             return back()->withErrors(['quotes' => 'Add at least ' . LaborRequest::MIN_QUOTES . ' artisan quotes before sending to the MD.']);
         }
 
-        $request->validate([
+        $data = $request->validate([
             'recommended_quote' => ['required', Rule::exists('labor_request_quotes', 'id')->where('labor_request_id', $laborRequest->id)],
+            'comment' => 'required|string|max:1000',
         ], [
             'recommended_quote.required' => 'Select the artisan you recommend.',
+            'comment.required' => 'Write why you recommend this artisan.',
         ]);
 
-        DB::transaction(function () use ($request, $laborRequest) {
+        $artisan = $laborRequest->quotes()->find($data['recommended_quote'])?->artisan?->name;
+
+        DB::transaction(function () use ($request, $laborRequest, $data, $artisan) {
+            $laborRequest->comments()->create([
+                'user_id' => auth()->id(),
+                'stage' => 'Recommended ' . ($artisan ?? 'artisan'),
+                'comment' => $data['comment'],
+            ]);
             $laborRequest->quotes()->update(['is_recommended' => false]);
             $laborRequest->quotes()->whereKey($request->recommended_quote)->update(['is_recommended' => true]);
             $laborRequest->update([
@@ -84,7 +93,7 @@ class LaborQuoteController extends Controller
         $laborRequest->notifyUsers(
             User::whereHas('roles', fn ($q) => $q->where('name', 'Managing Director'))->get(),
             'Artisan Selection Waiting for Approval',
-            "Procurement has sent artisan quotes for {$laborRequest->request_number}. Please approve an artisan."
+            "Procurement has sent artisan quotes for {$laborRequest->request_number} and recommends {$artisan}: {$data['comment']}"
         );
 
         $this->notify('Quotes sent to the MD', 'Success', 'success');
@@ -121,13 +130,26 @@ class LaborQuoteController extends Controller
             ]);
         }
 
-        $laborRequest->update($changes);
-
         $outcome = $data['decision'] === 'approve' ? 'approved' : 'returned';
+
+        DB::transaction(function () use ($laborRequest, $changes, $data, $outcome) {
+            $laborRequest->update($changes);
+            if (filled($data['comment'] ?? null)) {
+                $laborRequest->comments()->create([
+                    'user_id' => auth()->id(),
+                    'stage' => $outcome === 'approved'
+                        ? 'Approved ' . ($laborRequest->fresh()->artisan?->name ?? 'artisan')
+                        : 'Returned to Procurement',
+                    'comment' => $data['comment'],
+                ]);
+            }
+        });
+
+        $comment = filled($data['comment'] ?? null) ? " Comment: {$data['comment']}" : '';
         $laborRequest->notifyUsers(
             User::whereKey($laborRequest->selection_sent_by)->get(),
             "Artisan Selection " . ucfirst($outcome),
-            "The artisan selection for {$laborRequest->request_number} has been {$outcome}."
+            "The artisan selection for {$laborRequest->request_number} has been {$outcome}.{$comment}"
         );
 
         $this->notify("Artisan selection {$outcome}", 'Success', 'success');
