@@ -27,6 +27,7 @@ class LaborPaymentPhase extends Model
         'paid_at',
         'paid_by',
         'payment_reference',
+        'payment_proof',
         'notes'
     ];
 
@@ -40,7 +41,21 @@ class LaborPaymentPhase extends Model
     protected static function booted(): void
     {
         static::updated(function (LaborPaymentPhase $phase) {
-            if ($phase->wasChanged('status') && $phase->status === 'approved') {
+            if (!$phase->wasChanged('status')) {
+                return;
+            }
+            $contract = $phase->contract;
+            $what = "{$contract->currency} " . number_format($phase->amount, 0) . " ({$phase->phase_name}) on {$contract->contract_number}";
+
+            if ($phase->status === 'due') {
+                $phase->notifyRole('Managing Director', 'Labor Payment Waiting for Approval',
+                    "{$what} is due. Check the work log and inspection, then approve.", "labor/contracts/{$contract->id}", $contract->id);
+            }
+            if ($phase->status === 'paid') {
+                $phase->notifyRole('Procurement Officer', 'Labor Payment Paid',
+                    "Finance has paid {$what}.", "labor/contracts/{$contract->id}", $contract->id);
+            }
+            if ($phase->status === 'approved') {
                 $contract = $phase->contract;
                 $phase->notifyFinance(
                     'Labor Payment Ready',
@@ -94,14 +109,58 @@ class LaborPaymentPhase extends Model
         return $this->status === 'held';
     }
 
+    /** Why the MD cannot approve this payment yet, or null when nothing is missing. */
+    public function approvalBlocker(): ?string
+    {
+        $missing = $this->contract->missingSignatures();
+        if ($missing) {
+            return 'Contract is missing: ' . implode(', ', $missing) . '.';
+        }
+
+        // The first payment is mobilization; every later one is earned by work done
+        if ($this->phase_number > 1) {
+            if (!$this->contract->workLogs()->exists()) {
+                return 'Add a work log first.';
+            }
+            if (!$this->inspections()->where('status', 'approved')->where('result', 'pass')->exists()) {
+                return 'An approved, passed inspection for this phase is needed.';
+            }
+        }
+
+        return null;
+    }
+
     public function canBeApproved(): bool
     {
-        return $this->status === 'due';
+        return $this->status === 'due' && $this->approvalBlocker() === null;
     }
 
     public function canBePaid(): bool
     {
-        return $this->status === 'approved';
+        return $this->status === 'approved' && $this->contract->isSigned();
+    }
+
+    public static function userCanApprove($user): bool
+    {
+        return (bool) $user?->roles->pluck('name')->intersect(['Managing Director', 'System Administrator'])->isNotEmpty();
+    }
+
+    public static function userCanPay($user): bool
+    {
+        return (bool) $user?->roles->pluck('name')->intersect(['Accountant', 'System Administrator'])->isNotEmpty();
+    }
+
+    /** Where the payment stands, in words. */
+    public function getStageHintAttribute(): string
+    {
+        return match ($this->status) {
+            'pending' => $this->phase_number > 1 ? 'Waiting for work log and inspection' : 'Waiting for signatures',
+            'due' => 'Waiting for MD approval',
+            'approved' => 'Waiting for Finance payment',
+            'paid' => 'Paid by Finance',
+            'held' => 'On hold',
+            default => '',
+        };
     }
 
     // Badge helpers
@@ -135,7 +194,7 @@ class LaborPaymentPhase extends Model
      */
     public function approve(): bool
     {
-        if (!$this->isDue()) {
+        if (!$this->canBeApproved()) {
             return false;
         }
 
@@ -146,9 +205,9 @@ class LaborPaymentPhase extends Model
     /**
      * Process payment for this phase
      */
-    public function processPayment(string $paymentReference, ?string $notes = null): bool
+    public function processPayment(string $paymentReference, ?string $notes = null, ?string $proof = null): bool
     {
-        if (!$this->isApproved()) {
+        if (!$this->canBePaid()) {
             return false;
         }
 
@@ -156,6 +215,7 @@ class LaborPaymentPhase extends Model
         $this->paid_at = now();
         $this->paid_by = auth()->id();
         $this->payment_reference = $paymentReference;
+        $this->payment_proof = $proof;
         if ($notes) {
             $this->notes = $notes;
         }
@@ -164,9 +224,24 @@ class LaborPaymentPhase extends Model
         // Update contract payment totals
         if ($saved) {
             $this->contract->updatePaymentTotals();
+            $this->closeContractWhenFullyPaid();
         }
 
         return $saved;
+    }
+
+    private function closeContractWhenFullyPaid(): void
+    {
+        $contract = $this->contract;
+        if ($contract->paymentPhases()->where('status', '!=', 'paid')->exists()) {
+            return;
+        }
+
+        $contract->update(['status' => 'completed', 'actual_end_date' => $contract->actual_end_date ?? now()]);
+        foreach (['Procurement Officer', 'Managing Director'] as $role) {
+            $this->notifyRole($role, 'Labor Contract Closed',
+                "{$contract->contract_number} is fully paid and closed.", "labor/contracts/{$contract->id}", $contract->id);
+        }
     }
 
     /**

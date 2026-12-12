@@ -228,7 +228,7 @@ class MaterialInspection extends Model implements ApprovableModel
     }
 
     // Signature files live outside the project folder, so the PDF gets them inline
-    private static function signatureDataUri(?string $path): ?string
+    public static function signatureDataUri(?string $path): ?string
     {
         $file = $path ? public_path(ltrim($path, '/')) : null;
 

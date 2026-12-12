@@ -310,10 +310,14 @@ class LaborPaymentApiController extends Controller
         try {
             $payment = LaborPaymentPhase::findOrFail($id);
             
-            if (!$payment->isDue()) {
+            if (!LaborPaymentPhase::userCanApprove(auth()->user())) {
+                return response()->json(['success' => false, 'message' => 'Only the Managing Director approves labor payments.'], 403);
+            }
+
+            if (!$payment->canBeApproved()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Only due payments can be approved',
+                    'message' => $payment->isDue() ? $payment->approvalBlocker() : 'Only due payments can be approved',
                 ], 422);
             }
 
@@ -343,19 +347,30 @@ class LaborPaymentApiController extends Controller
         try {
             $payment = LaborPaymentPhase::findOrFail($id);
 
+            if (!LaborPaymentPhase::userCanPay(auth()->user())) {
+                return response()->json(['success' => false, 'message' => 'Only Finance processes labor payments.'], 403);
+            }
+
             $validated = $request->validate([
                 'payment_reference' => 'required|string|max:255',
                 'notes' => 'nullable|string',
+                'payment_proof' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:4096',
             ]);
 
-            if (!$payment->isApproved()) {
+            if (!$payment->canBePaid()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Only approved payments can be processed',
+                    'message' => $payment->isApproved()
+                        ? 'Contract signatures are incomplete.'
+                        : 'Only approved payments can be processed',
                 ], 422);
             }
 
-            if ($payment->processPayment($validated['payment_reference'], $validated['notes'])) {
+            $proof = $request->hasFile('payment_proof')
+                ? '/storage/' . $request->file('payment_proof')->store('uploads/labor_payments', 'public')
+                : null;
+
+            if ($payment->processPayment($validated['payment_reference'], $validated['notes'] ?? null, $proof)) {
                 return response()->json([
                     'success' => true,
                     'data' => $this->formatPayment($payment),
@@ -465,6 +480,10 @@ class LaborPaymentApiController extends Controller
                 'phase_ids' => 'required|array',
                 'phase_ids.*' => 'exists:labor_payment_phases,id',
             ]);
+
+            if (!LaborPaymentPhase::userCanApprove(auth()->user())) {
+                return response()->json(['success' => false, 'message' => 'Only the Managing Director approves labor payments.'], 403);
+            }
 
             $approved = 0;
             $failed = 0;

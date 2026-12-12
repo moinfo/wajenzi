@@ -109,10 +109,11 @@ class LaborPaymentController extends Controller
      */
     public function approve($phaseId)
     {
+        abort_unless(LaborPaymentPhase::userCanApprove(auth()->user()), 403, 'Only the Managing Director approves labor payments.');
         $phase = LaborPaymentPhase::findOrFail($phaseId);
 
         if (!$phase->canBeApproved()) {
-            return back()->with('error', 'This payment phase cannot be approved. Status must be "due".');
+            return back()->with('error', $phase->isDue() ? $phase->approvalBlocker() : 'This payment phase cannot be approved. Status must be "due".');
         }
 
         try {
@@ -131,13 +132,16 @@ class LaborPaymentController extends Controller
      */
     public function processForm($phaseId)
     {
+        abort_unless(LaborPaymentPhase::userCanPay(auth()->user()), 403, 'Only Finance processes labor payments.');
         $phase = LaborPaymentPhase::with([
             'contract.project',
-            'contract.artisan'
+            'contract.artisan',
+            'contract.workLogs.logger',
+            'contract.inspections.inspector'
         ])->findOrFail($phaseId);
 
         if (!$phase->canBePaid()) {
-            return back()->with('error', 'This payment phase cannot be processed. Status must be "approved".');
+            return redirect()->route('labor.contracts.show', $phase->labor_contract_id)->with('error', $this->cannotPay($phase));
         }
 
         return view('labor.payments.process')->with([
@@ -150,14 +154,20 @@ class LaborPaymentController extends Controller
      */
     public function process(Request $request, $phaseId)
     {
+        abort_unless(LaborPaymentPhase::userCanPay(auth()->user()), 403, 'Only Finance processes labor payments.');
         $phase = LaborPaymentPhase::findOrFail($phaseId);
 
         if (!$phase->canBePaid()) {
-            return back()->with('error', 'This payment phase cannot be processed. Status must be "approved".');
+            return back()->with('error', $this->cannotPay($phase));
         }
 
         $request->validate([
-            'payment_reference' => 'required|string|max:100'
+            'payment_reference' => 'required|string|max:100',
+            'payment_proof' => 'required|file|mimes:pdf,jpg,jpeg,png|max:4096',
+            'checked' => 'accepted'
+        ], [
+            'payment_proof.required' => 'Attach the proof of payment (POP).',
+            'checked.accepted' => 'Confirm that you have checked the work logs and inspections.',
         ]);
 
         try {
@@ -165,18 +175,26 @@ class LaborPaymentController extends Controller
 
             $phase->processPayment(
                 $request->payment_reference,
-                $request->notes
+                $request->notes,
+                '/storage/' . $request->file('payment_proof')->store('uploads/labor_payments', 'public')
             );
 
             DB::commit();
 
             $this->notify('Payment processed successfully', 'Success', 'success');
-            return redirect()->route('labor.payments.index');
+            return redirect()->route('labor.contracts.show', $phase->labor_contract_id);
 
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Failed to process payment: ' . $e->getMessage());
         }
+    }
+
+    private function cannotPay(LaborPaymentPhase $phase): string
+    {
+        return $phase->isApproved()
+            ? 'Contract is missing: ' . implode(', ', $phase->contract->missingSignatures()) . '.'
+            : 'This payment phase cannot be processed. Status must be "approved".';
     }
 
     /**
@@ -235,6 +253,8 @@ class LaborPaymentController extends Controller
      */
     public function bulkApprove(Request $request)
     {
+        abort_unless(LaborPaymentPhase::userCanApprove(auth()->user()), 403, 'Only the Managing Director approves labor payments.');
+
         $request->validate([
             'phase_ids' => 'required|array',
             'phase_ids.*' => 'exists:labor_payment_phases,id'

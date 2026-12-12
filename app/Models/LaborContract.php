@@ -35,6 +35,13 @@ class LaborContract extends Model
         'currency',
         'artisan_signature',
         'supervisor_signature',
+        'company_signatory_id',
+        'company_signature',
+        'company_signed_at',
+        'artisan_signed_at',
+        'witness_name',
+        'witness_signature',
+        'witness_signed_at',
         'contract_file',
         'status',
         'notes'
@@ -45,6 +52,9 @@ class LaborContract extends Model
         'start_date' => 'date',
         'end_date' => 'date',
         'actual_end_date' => 'date',
+        'company_signed_at' => 'datetime',
+        'artisan_signed_at' => 'datetime',
+        'witness_signed_at' => 'datetime',
         'total_amount' => 'decimal:2',
         'amount_paid' => 'decimal:2',
         'balance_amount' => 'decimal:2'
@@ -63,6 +73,10 @@ class LaborContract extends Model
             }
             if (empty($model->contract_date)) {
                 $model->contract_date = now();
+            }
+            // Whoever writes up the contract signs it for the company
+            if (empty($model->company_signatory_id) && auth()->user()) {
+                $model->signForCompany(auth()->user());
             }
         });
 
@@ -127,6 +141,11 @@ class LaborContract extends Model
         return $this->belongsTo(User::class, 'supervisor_id');
     }
 
+    public function companySignatory(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'company_signatory_id');
+    }
+
     public function paymentPhases(): HasMany
     {
         return $this->hasMany(LaborPaymentPhase::class, 'labor_contract_id')->orderBy('phase_number');
@@ -170,7 +189,46 @@ class LaborContract extends Model
 
     public function isSigned(): bool
     {
-        return !empty($this->artisan_signature) && !empty($this->supervisor_signature);
+        return $this->missingSignatures() === [];
+    }
+
+    /** What is still to be received before payments can move. */
+    public function missingSignatures(): array
+    {
+        return array_keys(array_filter([
+            'company signature and office stamp' => blank($this->company_signature),
+            'artisan signature' => blank($this->artisan_signature),
+            'witness name and signature' => blank($this->witness_signature) || blank($this->witness_name),
+        ]));
+    }
+
+    // Takes effect only when the user has a signature on file; the caller saves
+    public function signForCompany(User $user): void
+    {
+        $this->company_signatory_id = $user->id;
+        if (filled($user->file)) {
+            $this->company_signature = $user->file;
+            $this->company_signed_at = now();
+        }
+    }
+
+    /** The artisan and witness signed the old wording, so an edit asks them again. */
+    public function clearPartySignatures(): void
+    {
+        $this->update([
+            'artisan_signature' => null, 'artisan_signed_at' => null,
+            'witness_name' => null, 'witness_signature' => null, 'witness_signed_at' => null,
+        ]);
+    }
+
+    /** "Closed" once every phase is paid, "Closing" once the work has passed final inspection. */
+    public function getClosingStageAttribute(): ?string
+    {
+        if ($this->paymentPhases->isNotEmpty() && $this->paymentPhases->every->isPaid()) {
+            return 'Closed';
+        }
+
+        return $this->isCompleted() ? 'Closing' : null;
     }
 
     // Calculated attributes

@@ -19,8 +19,12 @@
                         <h3 class="block-title text-white">Payment Processing</h3>
                     </div>
                     <div class="block-content">
-                        <form action="{{ route('labor.payments.process', $phase->id) }}" method="POST">
+                        <form action="{{ route('labor.payments.process', $phase->id) }}" method="POST" enctype="multipart/form-data">
                             @csrf
+
+                            @if($errors->any())
+                                <div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
+                            @endif
 
                             <div class="alert alert-info">
                                 <h5><i class="fa fa-info-circle"></i> Payment Details</h5>
@@ -44,6 +48,59 @@
                             <div class="mb-3">
                                 @include('labor.payments._progress', ['contract' => $phase->contract])
                                 <br><small class="text-muted">After this payment: {{ round($phase->contract->payment_progress + $phase->percentage, 1) + 0 }}% paid</small>
+                            </div>
+
+                            <h5><i class="fa fa-clipboard-check"></i> 1. Work Logs</h5>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered">
+                                    <thead><tr><th>Date</th><th>Work Done</th><th>Progress</th><th>Logged By</th><th></th></tr></thead>
+                                    <tbody>
+                                        @forelse($phase->contract->workLogs as $log)
+                                            <tr>
+                                                <td>{{ $log->log_date?->format('Y-m-d') }}</td>
+                                                <td>{{ Str::limit($log->work_done, 60) }}</td>
+                                                <td>{{ $log->progress_percentage + 0 }}%</td>
+                                                <td>{{ $log->logger?->name }}</td>
+                                                <td><a href="{{ route('labor.logs.show', $log->id) }}" target="_blank">View</a></td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="5" class="text-muted text-center">No work logs</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <h5><i class="fa fa-search-plus"></i> 2. Inspections</h5>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered">
+                                    <thead><tr><th>Inspection #</th><th>Date</th><th>Completion</th><th>Result</th><th>Status</th><th>Inspector</th></tr></thead>
+                                    <tbody>
+                                        @forelse($phase->contract->inspections as $inspection)
+                                            <tr @class(['table-info' => $inspection->payment_phase_id == $phase->id])>
+                                                <td><a href="{{ route('labor.inspections.show', $inspection->id) }}" target="_blank">{{ $inspection->inspection_number }}</a></td>
+                                                <td>{{ $inspection->inspection_date?->format('Y-m-d') }}</td>
+                                                <td>{{ $inspection->completion_percentage + 0 }}%</td>
+                                                <td>{{ ucfirst($inspection->result) }}</td>
+                                                <td>{{ ucfirst($inspection->status) }}</td>
+                                                <td>{{ $inspection->inspector?->name }}</td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="6" class="text-muted text-center">No inspections</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="custom-control custom-checkbox mb-3">
+                                <input type="checkbox" class="custom-control-input" id="checked" name="checked" value="1" required>
+                                <label class="custom-control-label" for="checked">I have checked the signed contract, work logs and inspections</label>
+                            </div>
+
+                            <hr>
+                            <div class="form-group">
+                                <label for="payment_proof">Proof of Payment (POP) <span class="text-danger">*</span></label>
+                                <input type="file" name="payment_proof" id="payment_proof" class="form-control-file" accept=".pdf,.jpg,.jpeg,.png" required>
+                                <small class="text-muted">Bank slip or transfer receipt, PDF or picture, up to 4MB</small>
                             </div>
 
                             <div class="form-group">

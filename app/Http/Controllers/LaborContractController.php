@@ -13,6 +13,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class LaborContractController extends Controller
 {
@@ -100,6 +101,10 @@ class LaborContractController extends Controller
             'phases' => ['nullable', 'array', new PaymentPhasesTotal],
         ]);
 
+        if (blank($request->user()->file)) {
+            return back()->withInput()->withErrors(['signature' => 'Upload your signature first: you sign the contract for the company.']);
+        }
+
         $laborRequest = LaborRequest::findOrFail($request->labor_request_id);
 
         if (!$laborRequest->canCreateContract()) {
@@ -165,6 +170,7 @@ class LaborContractController extends Controller
             'artisan',
             'laborRequest',
             'supervisor',
+            'companySignatory',
             'paymentPhases',
             'workLogs' => fn($q) => $q->orderBy('log_date', 'desc')->limit(10),
             'inspections' => fn($q) => $q->orderBy('inspection_date', 'desc')
@@ -223,6 +229,9 @@ class LaborContractController extends Controller
                 'terms_conditions' => $request->terms_conditions
             ]);
 
+            // Anyone who already signed saw the old wording
+            $contract->clearPartySignatures();
+
             // Update payment phases if provided
             if ($request->has('phases')) {
                 $contract->paymentPhases()->delete();
@@ -250,52 +259,101 @@ class LaborContractController extends Controller
     }
 
     /**
-     * Sign contract (capture signatures and activate)
+     * Collect the company, artisan and witness signatures. They may arrive
+     * one at a time; a draft contract activates once all are in.
      */
     public function sign(Request $request, $id)
     {
-        $contract = LaborContract::with(['artisan', 'supervisor'])->findOrFail($id);
+        $contract = LaborContract::findOrFail($id);
+        $user = $request->user();
 
-        if (!$contract->isDraft()) {
-            return back()->with('error', 'Contract is already signed/active');
+        abort_unless(
+            $user->can('Sign Labor Contract') || $user->can('Prepare Artisan Quotes') || $user->id === $contract->company_signatory_id,
+            403
+        );
+        if ($contract->isTerminated() || $contract->isSigned()) {
+            return back()->with('error', 'This contract takes no more signatures.');
         }
 
-        try {
-            // Use supervisor's profile signature if available
-            if ($contract->supervisor && $contract->supervisor->profile) {
-                $contract->supervisor_signature = $contract->supervisor->profile;
+        $request->validate([
+            'sign_company' => 'nullable|boolean',
+            'witness_name' => 'nullable|string|max:255',
+            'artisan_signature_file' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
+            'witness_signature_file' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
+            'artisan_signature_data' => 'nullable|string|max:700000',
+            'witness_signature_data' => 'nullable|string|max:700000',
+        ]);
+
+        if ($request->boolean('sign_company') && blank($contract->company_signature)) {
+            if (blank($user->file)) {
+                return back()->withErrors(['signature' => 'Upload your signature first.']);
             }
+            $contract->signForCompany($user);
+        }
 
-            // For artisan signature, check if they have a stored signature
-            if ($contract->artisan && $contract->artisan->profile) {
-                $contract->artisan_signature = $contract->artisan->profile;
+        if (blank($contract->artisan_signature) && ($path = $this->storeSignature($request, 'artisan_signature'))) {
+            $contract->artisan_signature = $path;
+            $contract->artisan_signed_at = now();
+        }
+
+        if (blank($contract->witness_signature) && ($path = $this->storeSignature($request, 'witness_signature'))) {
+            if (blank($request->witness_name)) {
+                return back()->withErrors(['witness_name' => 'Write the witness name.']);
             }
+            $contract->witness_name = $request->witness_name;
+            $contract->witness_signature = $path;
+            $contract->witness_signed_at = now();
+        }
 
-            // Handle uploaded contract file
-            if ($request->hasFile('contract_file')) {
-                $file = $request->file('contract_file');
-                $fileName = time() . '_contract_' . $file->getClientOriginalName();
-                $filePath = $file->storeAs('uploads/labor_contracts', $fileName, 'public');
-                $contract->contract_file = '/storage/' . $filePath;
+        if (!$contract->isDirty()) {
+            return back()->with('error', 'No new signature was provided.');
+        }
+
+        DB::transaction(function () use ($contract) {
+            $activate = $contract->isDraft() && $contract->isSigned();
+            if ($activate) {
+                $contract->status = 'active';
             }
-
-            // Activate contract
-            $contract->status = 'active';
-
-            // Mark first payment phase as due (mobilization)
-            $firstPhase = $contract->paymentPhases()->where('phase_number', 1)->first();
-            if ($firstPhase) {
-                $firstPhase->markAsDue();
-            }
-
             $contract->save();
 
-            $this->notify('Contract signed and activated', 'Success', 'success');
-            return redirect()->route('labor.contracts.show', $contract->id);
+            if ($activate) {
+                // Mark first payment phase as due (mobilization)
+                $contract->paymentPhases()->where('phase_number', 1)->first()?->markAsDue();
+            }
+        });
 
-        } catch (\Exception $e) {
-            return back()->with('error', 'Failed to sign contract: ' . $e->getMessage());
+        $missing = $contract->missingSignatures();
+        $this->notify(
+            $missing ? 'Signature saved. Still needed: ' . implode(', ', $missing) : 'All signatures received',
+            'Success',
+            'success'
+        );
+
+        return redirect()->route('labor.contracts.show', $contract->id);
+    }
+
+    // A signature drawn on screen arrives as a PNG data URL, otherwise as an uploaded image
+    private function storeSignature(Request $request, string $field): ?string
+    {
+        $folder = 'uploads/labor_contracts/signatures';
+
+        if ($request->hasFile("{$field}_file")) {
+            return '/storage/' . $request->file("{$field}_file")->store($folder, 'public');
         }
+
+        $data = (string) $request->input("{$field}_data");
+        if (!str_starts_with($data, 'data:image/png;base64,')) {
+            return null;
+        }
+        $png = base64_decode(substr($data, 22), true);
+        if ($png === false || (getimagesizefromstring($png)['mime'] ?? null) !== 'image/png') {
+            return null;
+        }
+
+        $path = $folder . '/' . Str::uuid() . '.png';
+        Storage::disk('public')->put($path, $png);
+
+        return '/storage/' . $path;
     }
 
     /**
@@ -308,6 +366,7 @@ class LaborContractController extends Controller
             'artisan',
             'laborRequest.constructionPhase',
             'supervisor',
+            'companySignatory',
             'paymentPhases'
         ])->findOrFail($id);
 

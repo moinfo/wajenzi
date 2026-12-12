@@ -2,7 +2,7 @@
 @if(blank(auth()->user()->file))
     <div class="alert alert-warning mb-4">
         <strong><i class="fa fa-pencil"></i> You have no signature on file.</strong>
-        Inspections cannot be submitted or approved without one.
+        Inspections and contracts cannot be signed without one.
         <form method="post" action="{{ route('profile.signature') }}" enctype="multipart/form-data" class="form-inline mt-2">
             @csrf
             <input type="file" name="signature" class="form-control-file mr-2" style="width: auto;" accept=".png,.jpg,.jpeg" required>

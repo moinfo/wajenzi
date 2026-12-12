@@ -163,7 +163,7 @@
                                         @endif
                                     </td>
                                     <td class="text-center">
-                                        @if($phase->isDue())
+                                        @if($phase->isDue() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))
                                             <form action="{{ route('labor.payments.approve', $phase->id) }}" method="POST" class="d-inline">
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-success"
@@ -171,7 +171,7 @@
                                                     <i class="fa fa-check"></i> Approve
                                                 </button>
                                             </form>
-                                        @elseif($phase->isApproved())
+                                        @elseif($phase->isApproved() && \App\Models\LaborPaymentPhase::userCanPay(auth()->user()))
                                             <a href="{{ route('labor.payments.process.form', $phase->id) }}"
                                                 class="btn btn-sm btn-primary">
                                                 <i class="fa fa-money-bill"></i> Process

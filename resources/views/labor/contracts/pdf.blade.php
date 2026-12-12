@@ -455,43 +455,44 @@
         <p style="font-size: 11px; color: #666; margin-bottom: 5px;">
             KWA KUTHIBITISHA HAYO, pande zote zimetia sahihi mkataba huu katika tarehe zilizoonyeshwa hapa chini.
         </p>
+        @php
+            $img = fn ($path) => \App\Models\MaterialInspection::signatureDataUri($path);
+            $signed = fn ($at) => $at ? $tarehe($at) : '___________________';
+            $boxes = [
+                ['role' => 'Fundi', 'name' => $contract->artisan?->name, 'image' => $img($contract->artisan_signature), 'date' => $signed($contract->artisan_signed_at)],
+                ['role' => 'Mwajiri / Mwakilishi Aliyeidhinishwa', 'name' => $contract->companySignatory?->name ?? '___________________', 'image' => $img($contract->company_signature), 'date' => $signed($contract->company_signed_at)],
+                ['role' => 'Shahidi wa Fundi', 'name' => $contract->witness_name ?? '___________________', 'image' => $img($contract->witness_signature), 'date' => $signed($contract->witness_signed_at)],
+            ];
+        @endphp
         <table class="signature-table">
-            <tr>
-                <td>
-                    <div class="signature-line">
-                        <div class="signature-role">Fundi</div>
-                        <div class="signature-name">{{ $contract->artisan?->name }}</div>
-                        <div class="signature-name">Tarehe: ___________________</div>
-                    </div>
-                </td>
-                <td class="spacer"></td>
-                <td>
-                    <div class="signature-line">
-                        <div class="signature-role">Mwajiri / Mwakilishi Aliyeidhinishwa</div>
-                        <div class="signature-name">{{ $contract->supervisor?->name ?? '___________________' }}</div>
-                        <div class="signature-name">Tarehe: ___________________</div>
-                    </div>
-                </td>
-            </tr>
-        </table>
-        <table class="signature-table" style="margin-top: 20px;">
-            <tr>
-                <td>
-                    <div class="signature-line">
-                        <div class="signature-role">Shahidi 1</div>
-                        <div class="signature-name">Jina: ___________________</div>
-                        <div class="signature-name">Tarehe: ___________________</div>
-                    </div>
-                </td>
-                <td class="spacer"></td>
-                <td>
-                    <div class="signature-line">
-                        <div class="signature-role">Shahidi 2</div>
-                        <div class="signature-name">Jina: ___________________</div>
-                        <div class="signature-name">Tarehe: ___________________</div>
-                    </div>
-                </td>
-            </tr>
+            @foreach(array_chunk($boxes, 2) as $row)
+                <tr>
+                    @foreach($row as $i => $box)
+                        @if($i)<td class="spacer"></td>@endif
+                        <td style="vertical-align: bottom; padding-top: 15px;">
+                            <div style="height: 60px;">
+                                @if($box['image'])<img src="{{ $box['image'] }}" style="max-height: 60px; max-width: 200px;">@endif
+                            </div>
+                            <div class="signature-line" style="margin-top: 0;">
+                                <div class="signature-role">{{ $box['role'] }}</div>
+                                <div class="signature-name">Jina: {{ $box['name'] }}</div>
+                                <div class="signature-name">Tarehe: {{ $box['date'] }}</div>
+                            </div>
+                        </td>
+                    @endforeach
+                    @if(count($row) === 1)
+                        <td class="spacer"></td>
+                        <td style="text-align: center; vertical-align: bottom; padding-top: 15px;">
+                            <div class="signature-role">Mhuri wa Ofisi</div>
+                            @if($contract->company_signature)
+                                <img src="{{ $img('images/invoice-stamp.png') }}" style="width: 200px;">
+                            @else
+                                <div style="height: 100px;"></div>
+                            @endif
+                        </td>
+                    @endif
+                </tr>
+            @endforeach
         </table>
     </div>
 

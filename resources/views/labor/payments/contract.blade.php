@@ -48,7 +48,12 @@
                                     <td class="text-center"><span class="badge badge-{{ $phase->status_badge_class }}">{{ ucfirst($phase->status) }}</span></td>
                                     <td>{{ $phase->paid_at?->format('Y-m-d') ?? '-' }}</td>
                                     <td>{{ $phase->paidByUser?->name ?? '-' }}</td>
-                                    <td>{{ $phase->payment_reference ?? '-' }}</td>
+                                    <td>
+                                        {{ $phase->payment_reference ?? '-' }}
+                                        @if($phase->payment_proof)
+                                            <br><a href="{{ asset($phase->payment_proof) }}" target="_blank"><i class="fa fa-paperclip"></i> POP</a>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr><td colspan="8" class="text-center text-muted">No payment phases</td></tr>

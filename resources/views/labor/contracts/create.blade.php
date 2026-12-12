@@ -19,6 +19,11 @@
                         <h3 class="block-title">Contract Details</h3>
                     </div>
                     <div class="block-content">
+                        @include('components.signature_required')
+                        <div class="alert alert-info py-2">
+                            You sign this contract for the company with the office stamp.
+                            The artisan and the witness sign on the contract page before payments start.
+                        </div>
                         <form action="{{ route('labor.contracts.store') }}" method="POST">
                             @csrf
 

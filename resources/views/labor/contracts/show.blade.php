@@ -16,13 +16,9 @@
                     <a href="{{ route('labor.contracts.edit', $contract->id) }}" class="btn btn-rounded btn-warning min-width-100 mb-10">
                         <i class="fa fa-edit"></i> Edit
                     </a>
-                    <form action="{{ route('labor.contracts.sign', $contract->id) }}" method="POST" class="d-inline">
-                        @csrf
-                        <button type="submit" class="btn btn-rounded btn-success min-width-100 mb-10"
-                            onclick="return confirm('Sign and activate this contract?')">
-                            <i class="fa fa-signature"></i> Sign & Activate
-                        </button>
-                    </form>
+                    <a href="#signatures" class="btn btn-rounded btn-success min-width-100 mb-10">
+                        <i class="fa fa-signature"></i> Sign & Activate
+                    </a>
                 @elseif($contract->isActive())
                     <a href="{{ route('labor.logs.create', $contract->id) }}" class="btn btn-rounded btn-info min-width-100 mb-10">
                         <i class="fa fa-clipboard-check"></i> Add Log
@@ -89,6 +85,15 @@
                     </div>
                 </div>
 
+                @if($contract->closing_stage)
+                    <div class="alert alert-{{ $contract->closing_stage === 'Closed' ? 'success' : 'info' }}">
+                        <i class="fa fa-flag-checkered"></i> <strong>{{ $contract->closing_stage }}</strong> &middot;
+                        {{ $contract->closing_stage === 'Closed' ? 'Every phase is paid.' : 'Work passed final inspection; the remaining payments are being completed.' }}
+                    </div>
+                @endif
+
+                @include('labor.contracts._signatures')
+
                 <!-- Payment Phases -->
                 <div class="block">
                     <div class="block-header block-header-default">
@@ -101,59 +106,7 @@
                     </div>
                     <div class="block-content">
                         <div class="mb-3">@include('labor.payments._progress')</div>
-                        <div class="table-responsive">
-                            <table class="table table-bordered">
-                                <thead>
-                                    <tr>
-                                        <th>#</th>
-                                        <th>Phase</th>
-                                        <th>Milestone</th>
-                                        <th class="text-right">Amount</th>
-                                        <th class="text-center">Status</th>
-                                        <th class="text-center">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($contract->paymentPhases as $phase)
-                                        <tr>
-                                            <td>{{ $phase->phase_number }}</td>
-                                            <td>{{ $phase->phase_name }} ({{ $phase->percentage }}%)</td>
-                                            <td>{{ Str::limit($phase->milestone_description, 50) }}</td>
-                                            <td class="text-right">{{ number_format($phase->amount, 0) }}</td>
-                                            <td class="text-center">
-                                                <span class="badge badge-{{ $phase->status_badge_class }}">
-                                                    {{ ucfirst($phase->status) }}
-                                                </span>
-                                                @if($phase->paid_at)
-                                                    <br><small>{{ $phase->paid_at->format('Y-m-d') }}</small>
-                                                @endif
-                                            </td>
-                                            <td class="text-center">
-                                                @if($phase->isDue())
-                                                    <form action="{{ route('labor.payments.approve', $phase->id) }}" method="POST" class="d-inline">
-                                                        @csrf
-                                                        <button type="submit" class="btn btn-sm btn-success"
-                                                            onclick="return confirm('Approve this payment?')">
-                                                            Approve
-                                                        </button>
-                                                    </form>
-                                                @elseif($phase->isApproved())
-                                                    <a href="{{ route('labor.payments.process.form', $phase->id) }}"
-                                                        class="btn btn-sm btn-primary">Process</a>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                                <tfoot>
-                                    <tr class="bg-light">
-                                        <th colspan="3">Total</th>
-                                        <th class="text-right">{{ number_format($contract->total_amount, 0) }}</th>
-                                        <th colspan="2"></th>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
+                        @include('labor.contracts._payment_phases')
                     </div>
                 </div>
 
@@ -396,4 +349,45 @@
         </div>
     </div>
 </div>
+@endsection
+
+@section('js_after')
+<script>
+    // Signature pads: keep what was drawn in the hidden field sent with the form
+    $('.signature-pad').each(function () {
+        var canvas = $(this).find('canvas')[0], ctx = canvas.getContext('2d'),
+            $data = $(this).find('input[type=hidden]'), drawing = false, drawn = false;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#0b2a6f';
+
+        function point(e) {
+            var r = canvas.getBoundingClientRect();
+            return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+        }
+        canvas.addEventListener('pointerdown', function (e) {
+            drawing = true;
+            canvas.setPointerCapture(e.pointerId);
+            ctx.beginPath();
+            ctx.moveTo.apply(ctx, point(e));
+        });
+        canvas.addEventListener('pointermove', function (e) {
+            if (!drawing) return;
+            ctx.lineTo.apply(ctx, point(e));
+            ctx.stroke();
+            drawn = true;
+        });
+        ['pointerup', 'pointercancel'].forEach(function (type) {
+            canvas.addEventListener(type, function () {
+                drawing = false;
+                if (drawn) $data.val(canvas.toDataURL('image/png'));
+            });
+        });
+        $(this).find('.signature-clear').on('click', function () {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $data.val('');
+            drawn = false;
+        });
+    });
+</script>
 @endsection

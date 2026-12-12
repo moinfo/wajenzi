@@ -256,6 +256,8 @@ class LaborContractApiController extends Controller
             ]));
 
             DB::transaction(function () use ($contract, $scalarFields, $request) {
+                $contract->clearPartySignatures();
+
                 if (!empty($scalarFields)) {
                     $contract->update($scalarFields);
                 }
@@ -424,32 +426,20 @@ class LaborContractApiController extends Controller
                 'contract_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
             ]);
 
-            DB::transaction(function () use ($request, $contract) {
-                // Use supervisor's / artisan's profile signature if available,
-                // otherwise fall back to a signing timestamp.
-                $contract->supervisor_signature = ($contract->supervisor && $contract->supervisor->profile)
-                    ? $contract->supervisor->profile
-                    : now()->toISOString();
-                $contract->artisan_signature = ($contract->artisan && $contract->artisan->profile)
-                    ? $contract->artisan->profile
-                    : now()->toISOString();
+            // Signatures are drawn on the web contract page; nothing may stand in for them
+            if (!$contract->isSigned()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Collect on the web first: ' . implode(', ', $contract->missingSignatures()) . '.',
+                ], 422);
+            }
 
-                // Handle optional uploaded signed-contract file
-                if ($request->hasFile('contract_file')) {
-                    $file = $request->file('contract_file');
-                    $fileName = time() . '_contract_' . $file->hashName();
-                    $filePath = $file->storeAs('uploads/labor_contracts', $fileName, 'public');
-                    $contract->contract_file = '/storage/' . $filePath;
-                }
-
+            DB::transaction(function () use ($contract) {
                 $contract->status = 'active';
                 $contract->save();
 
                 // Mark first payment phase as due (mobilization)
-                $firstPhase = $contract->paymentPhases()->where('phase_number', 1)->first();
-                if ($firstPhase) {
-                    $firstPhase->markAsDue();
-                }
+                $contract->paymentPhases()->where('phase_number', 1)->first()?->markAsDue();
             });
 
             $contract->load(['project', 'artisan', 'supervisor', 'paymentPhases']);
