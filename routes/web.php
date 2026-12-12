@@ -919,6 +919,8 @@ Route::middleware(['auth'])->group(function () {
 // Procurement - Site Paylog (daily payments: material + labour)
     Route::match(['get', 'post'], '/site-paylog', [App\Http\Controllers\SitePaylogController::class, 'index'])->name('site_paylog');
     Route::post('/site-paylog/bulk/{site_id}', [App\Http\Controllers\SitePaylogController::class, 'storeBulk'])->name('site_paylog.bulk');
+    Route::get('/site-paylog/summary', [App\Http\Controllers\SitePaymentSummaryController::class, 'index'])->name('site_paylog.summary');
+    Route::get('/site-paylog/summary/{site_id}', [App\Http\Controllers\SitePaymentSummaryController::class, 'show'])->whereNumber('site_id')->name('site_paylog.summary.site');
     Route::get('/site-paylog/daily-report', [App\Http\Controllers\SitePaylogController::class, 'dailyReport'])->name('site_paylog.daily_report');
     Route::get('/site-paylog/monthly-report', [App\Http\Controllers\SitePaylogController::class, 'monthlyReport'])->name('site_paylog.monthly_report');
     Route::match(['get', 'post'], '/site-paylog/channels', [App\Http\Controllers\SitePaylogController::class, 'channels'])->name('site_paylog.channels');
