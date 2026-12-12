@@ -41,7 +41,7 @@
                                             <option value="">None</option>
                                             @foreach($contract->paymentPhases as $phase)
                                                 <option value="{{ $phase->id }}">
-                                                    Phase {{ $phase->phase_number }}: {{ $phase->phase_name }} ({{ $phase->status }})
+                                                    Phase {{ $phase->phase_number }}: {{ $phase->phase_name }} ({{ $phase->status_label }})
                                                 </option>
                                             @endforeach
                                         </select>

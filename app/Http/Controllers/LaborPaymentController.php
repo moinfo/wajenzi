@@ -202,6 +202,7 @@ class LaborPaymentController extends Controller
      */
     public function hold(Request $request, $phaseId)
     {
+        abort_unless(LaborPaymentPhase::userCanApprove(auth()->user()), 403, 'Only the Managing Director rejects labor payments.');
         $phase = LaborPaymentPhase::findOrFail($phaseId);
 
         if ($phase->isPaid()) {
@@ -215,7 +216,7 @@ class LaborPaymentController extends Controller
         try {
             $phase->putOnHold($request->hold_reason);
 
-            $this->notify('Payment put on hold', 'Warning', 'warning');
+            $this->notify('Payment rejected', 'Warning', 'warning');
             return back();
 
         } catch (\Exception $e) {
@@ -228,6 +229,7 @@ class LaborPaymentController extends Controller
      */
     public function release($phaseId)
     {
+        abort_unless(LaborPaymentPhase::userCanApprove(auth()->user()), 403, 'Only the Managing Director releases labor payments.');
         $phase = LaborPaymentPhase::findOrFail($phaseId);
 
         if (!$phase->isHeld()) {
@@ -236,7 +238,7 @@ class LaborPaymentController extends Controller
 
         try {
             $phase->update([
-                'status' => 'due',
+                'status' => $phase->releaseStatus(),
                 'notes' => $phase->notes . "\n\nReleased from hold on: " . now()->format('Y-m-d H:i')
             ]);
 

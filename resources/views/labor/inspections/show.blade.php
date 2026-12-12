@@ -181,7 +181,7 @@
                                     <td>Status:</td>
                                     <td>
                                         <span class="badge badge-{{ $inspection->paymentPhase->status_badge_class }}">
-                                            {{ ucfirst($inspection->paymentPhase->status) }}
+                                            {{ $inspection->paymentPhase->status_label }}
                                         </span>
                                     </td>
                                 </tr>

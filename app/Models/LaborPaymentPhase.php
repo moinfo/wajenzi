@@ -153,12 +153,15 @@ class LaborPaymentPhase extends Model
     /** Where the payment stands, in words. */
     public function getStageHintAttribute(): string
     {
+        if ($this->isWorkRejected()) {
+            return $this->isHeld() ? ($this->notes ?: 'On hold') : 'Inspection did not pass';
+        }
+
         return match ($this->status) {
             'pending' => $this->phase_number > 1 ? 'Waiting for work log and inspection' : 'Waiting for signatures',
             'due' => 'Waiting for MD approval',
             'approved' => 'Waiting for Finance payment',
             'paid' => 'Paid by Finance',
-            'held' => 'On hold',
             default => '',
         };
     }
@@ -166,14 +169,52 @@ class LaborPaymentPhase extends Model
     // Badge helpers
     public function getStatusBadgeClassAttribute(): string
     {
-        return match($this->status) {
-            'pending' => 'secondary',
-            'due' => 'warning',
-            'approved' => 'info',
-            'paid' => 'success',
-            'held' => 'danger',
+        return match($this->status_label) {
+            'Approved for Payment' => 'info',
+            'Payment Pending' => 'warning',
+            'Paid' => 'success',
+            'Rejected' => 'danger',
             default => 'secondary'
         };
+    }
+
+    /** The payment status as people read it. */
+    public function getStatusLabelAttribute(): string
+    {
+        if ($this->isWorkRejected()) {
+            return 'Rejected';
+        }
+
+        return match ($this->status) {
+            'due' => 'Approved for Payment',
+            'approved' => 'Payment Pending',
+            'paid' => 'Paid',
+            default => 'Pending Verification',
+        };
+    }
+
+    /** Held by the MD, or the latest inspection of an unverified phase did not pass. */
+    public function isWorkRejected(): bool
+    {
+        if ($this->isHeld()) {
+            return true;
+        }
+        if (!$this->isPending()) {
+            return false;
+        }
+        $latest = $this->inspections()->latest('id')->first();
+
+        return $latest && ($latest->status === 'rejected' || ($latest->status === 'approved' && $latest->result === 'fail'));
+    }
+
+    /** Where a held phase goes back to: only verified work is ready for payment. */
+    public function releaseStatus(): string
+    {
+        $verified = $this->phase_number > 1
+            ? $this->inspections()->where('status', 'approved')->where('result', 'pass')->exists()
+            : $this->contract->isSigned();
+
+        return $verified ? 'due' : 'pending';
     }
 
     /**

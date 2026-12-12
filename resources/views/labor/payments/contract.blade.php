@@ -45,7 +45,7 @@
                                     <td>{{ $phase->phase_name }}<br><small class="text-muted">{{ $phase->milestone_description }}</small></td>
                                     <td class="text-center">{{ $phase->percentage + 0 }}%</td>
                                     <td class="text-right">{{ number_format($phase->amount, 0) }}</td>
-                                    <td class="text-center"><span class="badge badge-{{ $phase->status_badge_class }}">{{ ucfirst($phase->status) }}</span></td>
+                                    <td class="text-center"><span class="badge badge-{{ $phase->status_badge_class }}">{{ $phase->status_label }}</span></td>
                                     <td>{{ $phase->paid_at?->format('Y-m-d') ?? '-' }}</td>
                                     <td>{{ $phase->paidByUser?->name ?? '-' }}</td>
                                     <td>

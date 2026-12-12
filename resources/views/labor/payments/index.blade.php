@@ -18,7 +18,7 @@
                 <div class="block block-rounded">
                     <div class="block-content block-content-full d-flex justify-content-between align-items-center">
                         <div>
-                            <p class="text-muted mb-0">Pending</p>
+                            <p class="text-muted mb-0">Pending Verification</p>
                             <h3 class="mb-0">{{ $stats['pending_count'] }}</h3>
                         </div>
                         <div class="text-secondary">
@@ -31,7 +31,7 @@
                 <div class="block block-rounded bg-warning">
                     <div class="block-content block-content-full d-flex justify-content-between align-items-center text-white">
                         <div>
-                            <p class="mb-0">Due for Approval</p>
+                            <p class="mb-0">Approved for Payment</p>
                             <h3 class="mb-0">{{ $stats['due_count'] }}</h3>
                             <small>{{ number_format($stats['due_amount'], 0) }} TZS</small>
                         </div>
@@ -45,7 +45,7 @@
                 <div class="block block-rounded bg-info">
                     <div class="block-content block-content-full d-flex justify-content-between align-items-center text-white">
                         <div>
-                            <p class="mb-0">Approved</p>
+                            <p class="mb-0">Payment Pending</p>
                             <h3 class="mb-0">{{ $stats['approved_count'] }}</h3>
                             <small>{{ number_format($stats['approved_amount'], 0) }} TZS</small>
                         </div>
@@ -101,11 +101,11 @@
                         <div class="col-md-2">
                             <select name="status" class="form-control">
                                 <option value="">All Statuses</option>
-                                <option value="pending" {{ $selected_status == 'pending' ? 'selected' : '' }}>Pending</option>
-                                <option value="due" {{ $selected_status == 'due' ? 'selected' : '' }}>Due</option>
-                                <option value="approved" {{ $selected_status == 'approved' ? 'selected' : '' }}>Approved</option>
+                                <option value="pending" {{ $selected_status == 'pending' ? 'selected' : '' }}>Pending Verification</option>
+                                <option value="due" {{ $selected_status == 'due' ? 'selected' : '' }}>Approved for Payment</option>
+                                <option value="approved" {{ $selected_status == 'approved' ? 'selected' : '' }}>Payment Pending</option>
                                 <option value="paid" {{ $selected_status == 'paid' ? 'selected' : '' }}>Paid</option>
-                                <option value="held" {{ $selected_status == 'held' ? 'selected' : '' }}>Held</option>
+                                <option value="held" {{ $selected_status == 'held' ? 'selected' : '' }}>Rejected</option>
                             </select>
                         </div>
                         <div class="col-md-2">
@@ -156,7 +156,7 @@
                                     </td>
                                     <td class="text-center">
                                         <span class="badge badge-{{ $phase->status_badge_class }}">
-                                            {{ ucfirst($phase->status) }}
+                                            {{ $phase->status_label }}
                                         </span>
                                         @if($phase->paid_at)
                                             <br><small>{{ $phase->paid_at->format('Y-m-d') }}</small>
@@ -176,7 +176,7 @@
                                                 class="btn btn-sm btn-primary">
                                                 <i class="fa fa-money-bill"></i> Process
                                             </a>
-                                        @elseif($phase->isHeld())
+                                        @elseif($phase->isHeld() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))
                                             <form action="{{ route('labor.payments.release', $phase->id) }}" method="POST" class="d-inline">
                                                 @csrf
                                                 <button type="submit" class="btn btn-sm btn-warning">

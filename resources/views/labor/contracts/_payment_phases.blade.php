@@ -23,10 +23,26 @@
                     <td>{{ Str::limit($phase->milestone_description, 50) }}</td>
                     <td class="text-right">{{ number_format($phase->amount, 0) }}</td>
                     <td class="text-center">
-                        <span class="badge badge-{{ $phase->status_badge_class }}">{{ ucfirst($phase->status) }}</span>
+                        <span class="badge badge-{{ $phase->status_badge_class }}">{{ $phase->status_label }}</span>
                         <br><small class="text-muted">{{ $phase->stage_hint }}</small>
                     </td>
                     <td class="text-center">
+                        @if($phase->isDue() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))
+                            <details class="mb-1">
+                                <summary class="btn btn-sm btn-outline-danger">Reject</summary>
+                                <form action="{{ route('labor.payments.hold', $phase->id) }}" method="POST" class="mt-1">
+                                    @csrf
+                                    <textarea name="hold_reason" class="form-control form-control-sm mb-1" rows="2" minlength="10" required placeholder="Why is this work not accepted?"></textarea>
+                                    <button type="submit" class="btn btn-sm btn-danger">Confirm Reject</button>
+                                </form>
+                            </details>
+                        @endif
+                        @if($phase->isHeld() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))
+                            <form action="{{ route('labor.payments.release', $phase->id) }}" method="POST" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('Put this payment back in process?')">Release</button>
+                            </form>
+                        @endif
                         @if($blocker)
                             <small class="text-danger">{{ $blocker }}</small>
                         @elseif($phase->isDue() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))

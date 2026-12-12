@@ -399,6 +399,10 @@ class LaborPaymentApiController extends Controller
         try {
             $payment = LaborPaymentPhase::findOrFail($id);
 
+            if (!LaborPaymentPhase::userCanApprove(auth()->user())) {
+                return response()->json(['success' => false, 'message' => 'Only the Managing Director rejects labor payments.'], 403);
+            }
+
             if ($payment->isPaid()) {
                 return response()->json([
                     'success' => false,
@@ -442,6 +446,10 @@ class LaborPaymentApiController extends Controller
         try {
             $payment = LaborPaymentPhase::findOrFail($id);
 
+            if (!LaborPaymentPhase::userCanApprove(auth()->user())) {
+                return response()->json(['success' => false, 'message' => 'Only the Managing Director releases labor payments.'], 403);
+            }
+
             if (!$payment->isHeld()) {
                 return response()->json([
                     'success' => false,
@@ -450,7 +458,7 @@ class LaborPaymentApiController extends Controller
             }
 
             $payment->update([
-                'status' => 'due',
+                'status' => $payment->releaseStatus(),
                 'notes' => $payment->notes . "\n\nReleased from hold on: " . now()->format('Y-m-d H:i'),
             ]);
 
@@ -659,6 +667,7 @@ class LaborPaymentApiController extends Controller
                 'project_name' => $payment->contract?->project?->project_name,
                 'artisan_name' => $payment->contract?->artisan?->name,
             ],
+            'status_label' => $payment->status_label,
             'can_approve' => $payment->canBeApproved(),
             'can_pay' => $payment->canBePaid(),
         ];
