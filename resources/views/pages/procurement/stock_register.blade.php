@@ -93,6 +93,9 @@
                 <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-issued">Material Issued ({{ $issued->count() }})</a></li>
                 <li class="nav-item ml-auto d-flex align-items-center pr-2">
                     @can('Manage Stock')
+                        <button type="button" class="btn btn-sm btn-success mr-1" data-toggle="modal" data-target="#add-item-modal">
+                            <i class="fa fa-plus"></i> Add Item
+                        </button>
                         <a href="{{ route('stock_register.issue', $site->id) }}" class="btn btn-sm btn-primary">
                             <i class="fa fa-share"></i> Issue Materials
                         </a>
@@ -165,4 +168,90 @@
         </div>
     </div>
 </div>
+@can('Manage Stock')
+<div class="modal fade" id="add-item-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <form method="post" action="{{ route('stock_register.item.store', $site->id) }}" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title">Add Item to {{ $site->name }}</h5>
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if($errors->any())
+                    <div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
+                @endif
+                @if($projects->isNotEmpty())
+                    <div class="form-group">
+                        <label>Project <span class="text-danger">*</span></label>
+                        <select name="project_id" class="form-control" required>
+                            <option value="">Select Project</option>
+                            @foreach($projects as $project)
+                                <option value="{{ $project->id }}" @selected(old('project_id') == $project->id)>{{ $project->project_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+                <div class="form-group">
+                    <label>Item <span class="text-danger">*</span></label>
+                    <input type="text" name="name" id="add-item-name" class="form-control" list="add-item-materials" maxlength="255"
+                        value="{{ old('name') }}" placeholder="Type or pick an item, e.g. Cement" required>
+                    <datalist id="add-item-materials">
+                        @foreach($materials->unique('name') as $material)
+                            <option value="{{ $material->name }}" data-unit="{{ $material->unit }}"></option>
+                        @endforeach
+                    </datalist>
+                </div>
+                <div class="row">
+                    <div class="col-6 form-group">
+                        <label>Quantity <span class="text-danger">*</span></label>
+                        <input type="number" name="quantity" class="form-control" step="0.01" min="0.01" value="{{ old('quantity') }}" required>
+                    </div>
+                    <div class="col-6 form-group">
+                        <label>Unit <span class="text-danger">*</span></label>
+                        <input type="text" name="unit" id="add-item-unit" class="form-control" maxlength="50" value="{{ old('unit') }}" placeholder="bags, pcs, cbm" required>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-6 form-group">
+                        <label>Date Received <span class="text-danger">*</span></label>
+                        <input type="date" name="date" class="form-control" max="{{ now()->toDateString() }}" value="{{ old('date', now()->toDateString()) }}" required>
+                    </div>
+                    <div class="col-6 form-group">
+                        <label>Reorder Level</label>
+                        <input type="number" name="minimum_stock_level" class="form-control" step="0.01" min="0" value="{{ old('minimum_stock_level') }}">
+                    </div>
+                </div>
+                <div class="form-group mb-0">
+                    <label>Notes</label>
+                    <textarea name="notes" class="form-control" rows="2" maxlength="500" placeholder="Where the goods came from">{{ old('notes') }}</textarea>
+                </div>
+                <small class="text-muted">Procurement confirms manually added items.</small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success"><i class="fa fa-plus"></i> Add to Stock</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
+@endsection
+
+@section('js_after')
+<script>
+    $(function () {
+        // Picking a known item fills in its unit
+        $('#add-item-name').on('change', function () {
+            var name = $(this).val();
+            var $option = $('#add-item-materials option').filter(function () { return this.value === name; });
+            if ($option.length && !$('#add-item-unit').val()) {
+                $('#add-item-unit').val($option.data('unit'));
+            }
+        });
+        @if($errors->any() && old('name') !== null)
+            $('#add-item-modal').modal('show');
+        @endif
+    });
+</script>
 @endsection

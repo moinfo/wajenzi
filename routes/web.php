@@ -907,6 +907,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/stock_register/{site_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'stockRegister'])->name('stock_register');
     Route::get('/stock_register/{site_id}/movements', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'movements'])->name('stock_register.movements');
     Route::get('/stock_register/{site_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'issueForm'])->name('stock_register.issue');
+    Route::post('/stock_register/{site_id}/items', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeItem'])->name('stock_register.item.store');
     Route::post('/stock_register/{site_id}/issue', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeIssue'])->name('stock_register.issue.store');
     Route::get('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'adjustForm'])->name('stock_register.adjust');
     Route::post('/stock_register/{site_id}/adjust/{inventory_id}', [App\Http\Controllers\ProjectMaterialInventoryController::class, 'storeAdjustment'])->name('stock_register.adjust.store');

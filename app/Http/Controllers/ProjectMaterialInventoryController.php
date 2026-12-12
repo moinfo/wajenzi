@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Models\ProjectMaterial;
 use App\Models\ProjectMaterialInventory;
 use App\Models\ProjectMaterialMovement;
 use App\Models\Site;
@@ -110,7 +111,71 @@ class ProjectMaterialInventoryController extends Controller
             'stats' => $stats,
             'startDate' => $from,
             'endDate' => $to,
+            'materials' => ProjectMaterial::orderBy('name')->get(['name', 'unit']),
+            'projects' => $site->project_id ? collect() : Project::orderBy('project_name')->get(['id', 'project_name']),
         ]);
+    }
+
+    /**
+     * Add an item to the site's stock by hand (goods that did not come
+     * through a purchase order). It waits for Procurement to confirm it.
+     */
+    public function storeItem(Request $request, $siteId)
+    {
+        abort_unless(auth()->user()->can('Manage Stock'), 403);
+        $site = $this->site($siteId);
+
+        $data = $request->validate([
+            'name'       => 'required|string|max:255',
+            'unit'       => 'required|string|max:50',
+            'quantity'   => 'required|numeric|min:0.01',
+            'date'       => 'required|date|before_or_equal:today',
+            'project_id' => [$site->project_id ? 'nullable' : 'required', 'exists:projects,id'],
+            'minimum_stock_level' => 'nullable|numeric|min:0',
+            'notes'      => 'nullable|string|max:500',
+        ]);
+        $projectId = $site->project_id ?: $data['project_id'];
+
+        DB::transaction(function () use ($data, $siteId, $projectId) {
+            $material = ProjectMaterial::firstOrCreate(
+                ['name' => trim($data['name']), 'unit' => trim($data['unit'])],
+                ['current_price' => 0]
+            );
+
+            // Same item already on this site's register: add to it
+            $inventory = ProjectMaterialInventory::forSite($siteId)
+                ->where('project_id', $projectId)->whereNull('boq_item_id')
+                ->where('material_id', $material->id)->lockForUpdate()->first()
+                ?? ProjectMaterialInventory::create([
+                    'project_id' => $projectId,
+                    'site_id' => $siteId ?: null,
+                    'material_id' => $material->id,
+                    'quantity' => 0,
+                    'quantity_used' => 0,
+                ]);
+
+            $inventory->increment('quantity', $data['quantity']);
+            $inventory->last_updated_at = now();
+            if (filled($data['minimum_stock_level'] ?? null)) {
+                $inventory->minimum_stock_level = $data['minimum_stock_level'];
+            }
+            $inventory->save();
+
+            ProjectMaterialMovement::create([
+                'project_id' => $projectId,
+                'site_id' => $inventory->site_id,
+                'inventory_id' => $inventory->id,
+                'movement_type' => 'received',
+                'quantity' => $data['quantity'],
+                'unit' => $material->unit,
+                'movement_date' => $data['date'],
+                'notes' => trim('Added manually. ' . ($data['notes'] ?? '')),
+                'balance_after' => $inventory->quantity - $inventory->quantity_used,
+            ]);
+        });
+
+        return redirect()->route('stock_register', $siteId)
+            ->with('success', "{$data['name']} added to stock. Procurement needs to confirm it.");
     }
 
     // Closing is worked back from today's balance, so it holds even where old history is missing
