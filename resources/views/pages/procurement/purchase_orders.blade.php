@@ -50,6 +50,8 @@
                             <tr>
                                 <th class="text-center" style="width: 50px;">#</th>
                                 <th>PO Number</th>
+                                <th class="text-center">PO Date</th>
+                                <th class="text-center">Expected Delivery</th>
                                 <th>Project</th>
                                 <th>Supplier</th>
                                 <th class="text-center">Items</th>
@@ -79,6 +81,8 @@
                                             <strong>{{ $po->document_number ?? 'PO-' . $po->id }}</strong>
                                         </a>
                                     </td>
+                                    <td class="text-center text-nowrap">{{ $po->date ? \Carbon\Carbon::parse($po->date)->format('d M Y') : '-' }}</td>
+                                    <td class="text-center text-nowrap">{{ $po->expected_delivery_date ? \Carbon\Carbon::parse($po->expected_delivery_date)->format('d M Y') : '-' }}</td>
                                     <td>{{ $po->project?->name ?? 'N/A' }}</td>
                                     <td>{{ $po->supplier?->name ?? 'N/A' }}</td>
                                     <td class="text-center">

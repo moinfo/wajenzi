@@ -109,12 +109,33 @@
                             </select>
                         </div>
                         <div class="col-md-2">
+                            <input type="date" name="date_from" class="form-control" value="{{ $date_from }}" title="Paid from">
+                        </div>
+                        <div class="col-md-2">
+                            <input type="date" name="date_to" class="form-control" value="{{ $date_to }}" title="Paid to">
+                        </div>
+                        <div class="col-md-2">
                             <button type="submit" class="btn btn-primary">
                                 <i class="fa fa-filter"></i> Filter
                             </button>
                         </div>
                     </div>
                 </form>
+
+                @if($dailyPayments->isNotEmpty())
+                    <details class="mb-3" {{ $date_from || $date_to ? 'open' : '' }}>
+                        <summary class="font-w600">Payments by day ({{ $dailyPayments->count() }} days)</summary>
+                        <table class="table table-sm table-bordered mt-2" style="max-width:480px">
+                            <thead><tr><th>Date paid</th><th class="text-center">Payments</th><th class="text-right">Amount</th></tr></thead>
+                            <tbody>
+                                @foreach($dailyPayments as $day => $d)
+                                    <tr><td>{{ \Carbon\Carbon::parse($day)->format('d M Y') }}</td><td class="text-center">{{ $d['count'] }}</td><td class="text-right">{{ number_format($d['amount'], 0) }}</td></tr>
+                                @endforeach
+                            </tbody>
+                            <tfoot><tr class="bg-light"><th>Total</th><th class="text-center">{{ $dailyPayments->sum('count') }}</th><th class="text-right">{{ number_format($dailyPayments->sum('amount'), 0) }}</th></tr></tfoot>
+                        </table>
+                    </details>
+                @endif
 
                 <div class="table-responsive">
                     <table class="table table-bordered table-striped table-vcenter js-dataTable-full">
@@ -127,6 +148,9 @@
                                 <th>Phase</th>
                                 <th class="text-right">Amount</th>
                                 <th class="text-center">Status</th>
+                                <th class="text-center">Requested</th>
+                                <th class="text-center">Approved</th>
+                                <th class="text-center">Paid On</th>
                                 <th class="text-center" style="width: 150px;">Actions</th>
                             </tr>
                         </thead>
@@ -158,10 +182,10 @@
                                         <span class="badge badge-{{ $phase->status_badge_class }}">
                                             {{ $phase->status_label }}
                                         </span>
-                                        @if($phase->paid_at)
-                                            <br><small>{{ $phase->paid_at->format('Y-m-d') }}</small>
-                                        @endif
                                     </td>
+                                    <td class="text-center text-nowrap">{{ $phase->requested_at?->format('d M Y') ?? '-' }}</td>
+                                    <td class="text-center text-nowrap">{{ $phase->approved_at?->format('d M Y') ?? '-' }}</td>
+                                    <td class="text-center text-nowrap">{{ $phase->paid_at?->format('d M Y') ?? '-' }}</td>
                                     <td class="text-center">
                                         @if($phase->isDue() && \App\Models\LaborPaymentPhase::userCanApprove(auth()->user()))
                                             <form action="{{ route('labor.payments.approve', $phase->id) }}" method="POST" class="d-inline">

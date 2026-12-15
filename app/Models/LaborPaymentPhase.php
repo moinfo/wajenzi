@@ -25,6 +25,8 @@ class LaborPaymentPhase extends Model
         'milestone_description',
         'status',
         'paid_at',
+        'requested_at',
+        'approved_at',
         'paid_by',
         'payment_reference',
         'payment_proof',
@@ -35,11 +37,24 @@ class LaborPaymentPhase extends Model
         'percentage' => 'decimal:2',
         'amount' => 'decimal:2',
         'due_date' => 'date',
-        'paid_at' => 'datetime'
+        'paid_at' => 'datetime',
+        'requested_at' => 'datetime',
+        'approved_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
+        // Stamp the day each stage happened, whichever path moves the status
+        static::saving(function (LaborPaymentPhase $phase) {
+            if ($phase->isDirty('status')) {
+                if ($phase->status === 'due') {
+                    $phase->requested_at = now();
+                } elseif ($phase->status === 'approved') {
+                    $phase->approved_at = now();
+                }
+            }
+        });
+
         static::updated(function (LaborPaymentPhase $phase) {
             if (!$phase->wasChanged('status')) {
                 return;
@@ -49,7 +64,7 @@ class LaborPaymentPhase extends Model
 
             if ($phase->status === 'due') {
                 $phase->notifyRole('Managing Director', 'Labor Payment Waiting for Approval',
-                    "{$what} is due. Check the work log and inspection, then approve.", "labor/contracts/{$contract->id}", $contract->id);
+                    "Procurement requested payment of {$what}. Check the work log and inspection, then approve.", "labor/contracts/{$contract->id}", $contract->id);
             }
             if ($phase->status === 'paid') {
                 $phase->notifyRole('Procurement Officer', 'Labor Payment Paid',
@@ -140,6 +155,43 @@ class LaborPaymentPhase extends Model
         return $this->status === 'approved' && $this->contract->isSigned();
     }
 
+    /** Passed inspection and signed contract, but Procurement has not asked for the money yet. */
+    public function awaitingProcurement(): bool
+    {
+        return $this->isPending() && $this->phase_number > 1 && !$this->isHeld()
+            && $this->contract->isSigned()
+            && $this->inspections()->where('status', 'approved')->where('result', 'pass')->exists();
+    }
+
+    public static function userCanRequest($user): bool
+    {
+        return (bool) $user?->roles->pluck('name')->intersect(['Procurement Officer', 'System Administrator'])->isNotEmpty();
+    }
+
+    /** Roles that record the work: work logs and inspections. */
+    public static function userCanRecordWork($user): bool
+    {
+        return (bool) $user?->roles->pluck('name')->intersect(['Site Supervisor', 'Civil Engineer', 'Service Engineer', 'System Administrator'])->isNotEmpty();
+    }
+
+    public function notifyProcurementToReview($completion): void
+    {
+        $contract = $this->contract;
+        $this->notifyRole('Procurement Officer', 'Labor Work Ready for Payment Request',
+            "{$contract->contract_number}: {$this->phase_name} passed inspection ({$completion}% complete). Review the work and request payment.",
+            "labor/contracts/{$contract->id}", $contract->id);
+    }
+
+    /** Procurement reviewed the work and asks for the payment. */
+    public function requestPayment(): bool
+    {
+        if (!$this->awaitingProcurement()) {
+            return false;
+        }
+        $this->status = 'due';
+        return $this->save();
+    }
+
     public static function userCanApprove($user): bool
     {
         return (bool) $user?->roles->pluck('name')->intersect(['Managing Director', 'System Administrator'])->isNotEmpty();
@@ -158,7 +210,9 @@ class LaborPaymentPhase extends Model
         }
 
         return match ($this->status) {
-            'pending' => $this->phase_number > 1 ? 'Waiting for work log and inspection' : 'Waiting for signatures',
+            'pending' => $this->phase_number > 1
+                ? ($this->awaitingProcurement() ? 'Waiting for Procurement to review and request payment' : 'Waiting for work log and inspection')
+                : 'Waiting for signatures',
             'due' => 'Waiting for MD approval',
             'approved' => 'Waiting for Finance payment',
             'paid' => 'Paid by Finance',

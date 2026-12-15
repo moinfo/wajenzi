@@ -77,6 +77,7 @@ class LaborInspectionController extends Controller
      */
     public function create($contractId)
     {
+        abort_unless(\App\Models\LaborPaymentPhase::userCanRecordWork(auth()->user()), 403, 'Only Site Supervisors and Site Engineers record work logs and inspections.');
         $contract = LaborContract::with([
             'project',
             'artisan',
@@ -102,6 +103,7 @@ class LaborInspectionController extends Controller
      */
     public function store(Request $request)
     {
+        abort_unless(\App\Models\LaborPaymentPhase::userCanRecordWork(auth()->user()), 403, 'Only Site Supervisors and Site Engineers record work logs and inspections.');
         $request->validate([
             'labor_contract_id' => 'required|exists:labor_contracts,id',
             'inspection_type' => 'required|in:progress,milestone,final',

@@ -1156,6 +1156,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/payments', [App\Http\Controllers\LaborPaymentController::class, 'index'])->name('payments.index');
         Route::get('/payments/{phase_id}', [App\Http\Controllers\LaborPaymentController::class, 'show'])->name('payments.show');
         Route::get('/payments/contract/{contract_id}', [App\Http\Controllers\LaborPaymentController::class, 'contractPayments'])->name('payments.contract');
+        Route::post('/payments/{phase_id}/request', [App\Http\Controllers\LaborPaymentController::class, 'requestPayment'])->name('payments.request');
         Route::post('/payments/{phase_id}/approve', [App\Http\Controllers\LaborPaymentController::class, 'approve'])->name('payments.approve');
         Route::get('/payments/{phase_id}/process', [App\Http\Controllers\LaborPaymentController::class, 'processForm'])->name('payments.process.form');
         Route::post('/payments/{phase_id}/process', [App\Http\Controllers\LaborPaymentController::class, 'process'])->name('payments.process');

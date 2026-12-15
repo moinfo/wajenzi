@@ -84,6 +84,7 @@ class SitePaymentLedger
                     'paid_date' => $paid ? $po->payment_date : null,
                     'reference' => $po->payment_reference,
                     'proof' => $po->payment_attachment_url,
+                    'pay_link' => $paid ? null : route('purchase_order.record_payment', $po->id),
                 ];
             });
     }
@@ -121,6 +122,7 @@ class SitePaymentLedger
                         'paid_date' => $phase->paid_at,
                         'reference' => $phase->payment_reference,
                         'proof' => $phase->payment_proof ? asset($phase->payment_proof) : null,
+                        'pay_link' => $phase->isApproved() ? route('labor.payments.process.form', $phase->id) : null,
                     ];
                 }));
     }
@@ -150,6 +152,7 @@ class SitePaymentLedger
                     'paid_date' => $paid ? $request->paid_date : null,
                     'reference' => $request->payment_reference,
                     'proof' => $request->payment_slip ? asset($request->payment_slip) : null,
+                    'pay_link' => $paid ? null : route('site_paylog.requests.show', $request->id),
                 ]);
             });
     }

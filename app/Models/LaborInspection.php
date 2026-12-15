@@ -140,9 +140,9 @@ class LaborInspection extends Model implements ApprovableModel
         $this->verified_at = now();
         $this->save();
 
-        // Update payment phase to 'due' if inspection passed
+        // A passed inspection goes to Procurement, who review it and request the payment
         if ($this->result === 'pass' && $this->paymentPhase) {
-            $this->paymentPhase->markAsDue();
+            $this->paymentPhase->notifyProcurementToReview($this->completion_percentage);
         }
 
         // Complete contract on final inspection pass

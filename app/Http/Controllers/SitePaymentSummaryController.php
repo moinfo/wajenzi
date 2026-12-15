@@ -14,14 +14,48 @@ class SitePaymentSummaryController extends Controller
     {
         abort_unless($request->user()->can(self::PERMISSION), 403);
 
+        $filters = $request->validate([
+            'from' => 'nullable|date',
+            'to' => 'nullable|date|after_or_equal:from',
+            'category' => 'nullable|in:material,labour',
+        ]);
+        $from = $filters['from'] ?? now()->toDateString();
+        $to = $filters['to'] ?? $from;
+
         $names = Site::pluck('name', 'id');
-        $sites = $ledger->rows()->groupBy('site_id')
-            ->map(fn ($rows, $id) => ['id' => $id, 'name' => $names[$id] ?? 'No site assigned']
+        $siteName = fn ($id) => $names[$id] ?? 'No site assigned';
+        $all = $ledger->rows();
+        $byCategory = fn ($set) => $set->when($filters['category'] ?? null, fn ($s, $v) => $s->where('category', $v));
+        $day = fn ($row) => \Carbon\Carbon::parse($row['paid_date'])->toDateString();
+
+        // Everything still waiting for Finance, across all sites
+        $pending = $byCategory($all->where('state', 'pending'))
+            ->map(fn ($row) => $row + ['site' => $siteName($row['site_id'])])
+            ->sortBy([['site', 'asc'], ['number', 'asc']])->values();
+
+        // What was paid each day: day -> site -> payments
+        $paidByDay = $byCategory($all->where('state', 'paid')->filter(fn ($row) => $row['paid_date']))
+            ->filter(fn ($row) => $day($row) >= $from && $day($row) <= $to)
+            ->groupBy($day)->sortKeysDesc()
+            ->map(fn ($rows) => $rows->groupBy('site_id')
+                ->mapWithKeys(fn ($set, $id) => [$siteName($id) => $set->sortBy('category')->values()])
+                ->sortKeys());
+
+        $sites = $all->groupBy('site_id')
+            ->map(fn ($rows, $id) => ['id' => $id, 'name' => $siteName($id)]
                 + SitePaymentLedger::totals($rows))
             ->sortByDesc('outstanding')
             ->values();
 
-        return view('pages.procurement.site_payment_summary', ['sites' => $sites]);
+        return view('pages.procurement.site_payment_summary', [
+            'sites' => $sites,
+            'pending' => $pending,
+            'paidByDay' => $paidByDay,
+            'from' => $from,
+            'to' => $to,
+            'category' => $filters['category'] ?? '',
+            'canPay' => (bool) $request->user()->roles->pluck('name')->intersect(['Accountant', 'System Administrator'])->isNotEmpty(),
+        ]);
     }
 
     /** One site: material and labour, paid and pending, details and daily payments. */

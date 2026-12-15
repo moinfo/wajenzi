@@ -6,6 +6,16 @@
         <div class="content-heading">
             Site Paylog — Daily Payments
             <div class="float-right">
+                @can('Site Payment Summary')
+                    <a href="{{ route('site_paylog.summary') }}" class="btn btn-rounded btn-success min-width-100 mb-10">
+                        <i class="fa fa-money-check-alt"></i> All Payments (Paid &amp; Pending)
+                    </a>
+                    @if($siteId)
+                        <a href="{{ route('site_paylog.summary.site', $siteId) }}" class="btn btn-rounded btn-outline-success min-width-100 mb-10">
+                            <i class="fa fa-building"></i> This Site: Material &amp; Labour
+                        </a>
+                    @endif
+                @endcan
                 <a href="{{ route('site_paylog.requests', request()->only('site_id')) }}" class="btn btn-rounded btn-outline-dark min-width-100 mb-10">
                     <i class="si si-list"></i> All Requests
                 </a>

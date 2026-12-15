@@ -19,7 +19,7 @@
                     <a href="#signatures" class="btn btn-rounded btn-success min-width-100 mb-10">
                         <i class="fa fa-signature"></i> Sign & Activate
                     </a>
-                @elseif($contract->isActive())
+                @elseif($contract->isActive() && \App\Models\LaborPaymentPhase::userCanRecordWork(auth()->user()))
                     <a href="{{ route('labor.logs.create', $contract->id) }}" class="btn btn-rounded btn-info min-width-100 mb-10">
                         <i class="fa fa-clipboard-check"></i> Add Log
                     </a>
@@ -115,7 +115,7 @@
                     <div class="block-header block-header-default">
                         <h3 class="block-title"><i class="fa fa-clipboard-check"></i> Recent Work Logs</h3>
                         <div class="block-options">
-                            @if($contract->isActive())
+                            @if($contract->isActive() && \App\Models\LaborPaymentPhase::userCanRecordWork(auth()->user()))
                                 <a href="{{ route('labor.logs.create', $contract->id) }}" class="btn btn-sm btn-primary">
                                     <i class="fa fa-plus"></i> Add Log
                                 </a>

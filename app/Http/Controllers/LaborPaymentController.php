@@ -19,6 +19,8 @@ class LaborPaymentController extends Controller
         $projectId = $request->input('project_id');
         $status = $request->input('status');
         $contractId = $request->input('contract_id');
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
 
         $query = LaborPaymentPhase::with([
             'contract.project',
@@ -38,7 +40,20 @@ class LaborPaymentController extends Controller
             $query->where('labor_contract_id', $contractId);
         }
 
+        // Track payments by the day they were made
+        if ($dateFrom) {
+            $query->whereDate('paid_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $query->whereDate('paid_at', '<=', $dateTo);
+        }
+
         $phases = $query->get();
+
+        $dailyPayments = $phases->whereNotNull('paid_at')
+            ->groupBy(fn($p) => $p->paid_at->format('Y-m-d'))
+            ->map(fn($g) => ['count' => $g->count(), 'amount' => $g->sum('amount')])
+            ->sortKeysDesc();
 
         // Summary stats
         $stats = [
@@ -66,7 +81,10 @@ class LaborPaymentController extends Controller
             'contracts' => $contracts,
             'selected_project' => $projectId,
             'selected_status' => $status,
-            'selected_contract' => $contractId
+            'selected_contract' => $contractId,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'dailyPayments' => $dailyPayments,
         ]);
     }
 
@@ -102,6 +120,22 @@ class LaborPaymentController extends Controller
         return view('labor.payments.show')->with([
             'phase' => $phase
         ]);
+    }
+
+    /**
+     * Procurement reviews the work and requests the payment
+     */
+    public function requestPayment($phaseId)
+    {
+        abort_unless(LaborPaymentPhase::userCanRequest(auth()->user()), 403, 'Only Procurement requests labor payments.');
+        $phase = LaborPaymentPhase::with('contract')->findOrFail($phaseId);
+
+        if (!$phase->requestPayment()) {
+            return back()->with('error', 'This phase is not ready: it needs a signed contract and an approved, passed inspection.');
+        }
+
+        $this->notify('Payment requested. It now waits for MD approval.', 'Success', 'success');
+        return back();
     }
 
     /**
