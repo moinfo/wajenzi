@@ -66,7 +66,7 @@ class LaborContractController extends Controller
             return back()->with('error', 'This request is not eligible for contract creation');
         }
 
-        $supervisors = User::whereHas('roles', fn($q) => $q->where('name', 'Site Supervisor'))->orderBy('name')->get();
+        $supervisors = User::whereHas('roles', fn($q) => $q->whereIn('name', ['Site Supervisor', 'Civil Engineer', 'Service Engineer']))->orderBy('name')->get();
 
         // Default payment phases structure
         $defaultPhases = [
@@ -171,9 +171,9 @@ class LaborContractController extends Controller
             'laborRequest',
             'supervisor',
             'companySignatory',
-            'paymentPhases',
+            'paymentPhases.inspections',
             'workLogs' => fn($q) => $q->orderBy('log_date', 'desc')->limit(10),
-            'inspections' => fn($q) => $q->orderBy('inspection_date', 'desc')
+            'inspections' => fn($q) => $q->with(['paymentPhase', 'inspector'])->orderBy('inspection_date', 'desc')
         ])->findOrFail($id);
 
         return view('labor.contracts.show')->with([
@@ -192,7 +192,7 @@ class LaborContractController extends Controller
             return back()->with('error', 'Only draft contracts can be edited');
         }
 
-        $supervisors = User::whereHas('roles', fn($q) => $q->where('name', 'Site Supervisor'))->orderBy('name')->get();
+        $supervisors = User::whereHas('roles', fn($q) => $q->whereIn('name', ['Site Supervisor', 'Civil Engineer', 'Service Engineer']))->orderBy('name')->get();
 
         return view('labor.contracts.edit')->with([
             'contract' => $contract,

@@ -103,6 +103,12 @@ class ProjectMaterialRequest extends Model implements ApprovableModel
         });
     }
 
+    // Supervisors' and engineers' requests start with their Team Leader
+    public function approvalFlowSteps(): array|\Illuminate\Support\Collection
+    {
+        return \App\Models\Concerns\TeamLeaderApproval::steps(self::getApprovableType(), $this->requester_id ?: auth()->id());
+    }
+
     /**
      * Generate unique request number: MR-YYYY-0001
      */

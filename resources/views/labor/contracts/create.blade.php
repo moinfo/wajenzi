@@ -54,9 +54,9 @@
                             <div class="row">
                                 <div class="col-md-4">
                                     <div class="form-group">
-                                        <label for="supervisor_id">Site Supervisor</label>
+                                        <label for="supervisor_id">Site Supervisor / Engineer</label>
                                         <select name="supervisor_id" id="supervisor_id" class="form-control select2">
-                                            <option value="">Select Supervisor</option>
+                                            <option value="">Select Supervisor or Engineer</option>
                                             @foreach($supervisors as $supervisor)
                                                 <option value="{{ $supervisor->id }}">{{ $supervisor->name }}</option>
                                             @endforeach

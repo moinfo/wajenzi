@@ -124,6 +124,27 @@ class LaborPaymentPhase extends Model
         return $this->status === 'held';
     }
 
+    /** Work done (%) this payment is released at: this phase and every phase before it. */
+    public function requiredProgress(): float
+    {
+        return (float) static::where('labor_contract_id', $this->labor_contract_id)
+            ->where('phase_number', '<=', $this->phase_number)->sum('percentage');
+    }
+
+    /** Work done (%) the site engineer last reported in a work log. */
+    public function reportedProgress(): float
+    {
+        $log = $this->contract->workLogs()->reorder()->orderByDesc('log_date')->orderByDesc('id')->first();
+
+        return (float) ($log?->progress_percentage ?? 0);
+    }
+
+    /** Money follows work: a phase is released only once the reported work covers its share. */
+    public function progressReached(): bool
+    {
+        return $this->phase_number <= 1 || $this->reportedProgress() + 0.0001 >= $this->requiredProgress();
+    }
+
     /** Why the MD cannot approve this payment yet, or null when nothing is missing. */
     public function approvalBlocker(): ?string
     {
@@ -137,8 +158,11 @@ class LaborPaymentPhase extends Model
             if (!$this->contract->workLogs()->exists()) {
                 return 'Add a work log first.';
             }
-            if (!$this->inspections()->where('status', 'approved')->where('result', 'pass')->exists()) {
-                return 'An approved, passed inspection for this phase is needed.';
+            if (!$this->progressReached()) {
+                return 'Work is at ' . ($this->reportedProgress() + 0) . '%; this payment needs ' . ($this->requiredProgress() + 0) . '%.';
+            }
+            if (!$this->inspections()->whereIn('status', ['pending', 'verified', 'approved'])->where('result', 'pass')->exists()) {
+                return 'A passed inspection for this phase is needed.';
             }
         }
 
@@ -160,7 +184,8 @@ class LaborPaymentPhase extends Model
     {
         return $this->isPending() && $this->phase_number > 1 && !$this->isHeld()
             && $this->contract->isSigned()
-            && $this->inspections()->where('status', 'approved')->where('result', 'pass')->exists();
+            && $this->progressReached()
+            && $this->inspections()->whereIn('status', ['pending', 'verified', 'approved'])->where('result', 'pass')->exists();
     }
 
     public static function userCanRequest($user): bool
@@ -211,7 +236,10 @@ class LaborPaymentPhase extends Model
 
         return match ($this->status) {
             'pending' => $this->phase_number > 1
-                ? ($this->awaitingProcurement() ? 'Waiting for Procurement to review and request payment' : 'Waiting for work log and inspection')
+                ? ($this->awaitingProcurement() ? 'Waiting for Procurement to review and request payment'
+                    : (!$this->progressReached() && $this->contract->workLogs()->exists()
+                        ? 'Work at ' . ($this->reportedProgress() + 0) . '%, needs ' . ($this->requiredProgress() + 0) . '% to release this payment'
+                        : 'Waiting for work log and inspection'))
                 : 'Waiting for signatures',
             'due' => 'Waiting for MD approval',
             'approved' => 'Waiting for Finance payment',
@@ -258,14 +286,14 @@ class LaborPaymentPhase extends Model
         }
         $latest = $this->inspections()->latest('id')->first();
 
-        return $latest && ($latest->status === 'rejected' || ($latest->status === 'approved' && $latest->result === 'fail'));
+        return $latest && ($latest->status === 'rejected' || $latest->result === 'fail');
     }
 
     /** Where a held phase goes back to: only verified work is ready for payment. */
     public function releaseStatus(): string
     {
         $verified = $this->phase_number > 1
-            ? $this->inspections()->where('status', 'approved')->where('result', 'pass')->exists()
+            ? $this->progressReached() && $this->inspections()->whereIn('status', ['pending', 'verified', 'approved'])->where('result', 'pass')->exists()
             : $this->contract->isSigned();
 
         return $verified ? 'due' : 'pending';

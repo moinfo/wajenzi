@@ -21,8 +21,8 @@
                     <td>{{ $phase->phase_number }}</td>
                     <td>{{ $phase->phase_name }} ({{ $phase->percentage + 0 }}%)</td>
                     <td>{{ Str::limit($phase->milestone_description, 50) }}
-                        @php $insp = $phase->inspections->where('status','approved')->where('result','pass')->sortByDesc('id')->first(); @endphp
-                        @if($insp)<br><small class="text-success"><i class="fa fa-check"></i> Work verified: {{ $insp->completion_percentage + 0 }}% complete</small>@endif
+                        @php $insp = $phase->inspections->whereIn('status',['pending','verified','approved'])->where('result','pass')->sortByDesc('id')->first(); @endphp
+                        @if($insp)<br><small class="text-success"><i class="fa fa-check"></i> Inspected: {{ $insp->completion_percentage + 0 }}% complete</small>@endif
                     </td>
                     <td class="text-right">{{ number_format($phase->amount, 0) }}</td>
                     <td class="text-center">

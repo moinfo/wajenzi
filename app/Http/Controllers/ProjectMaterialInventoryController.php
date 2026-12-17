@@ -257,6 +257,29 @@ class ProjectMaterialInventoryController extends Controller
         return back()->with('success', 'Arrival confirmed and added to this site\'s stock.');
     }
 
+    /**
+     * Remove a stock line registered by mistake, with its history (System Administrator only).
+     */
+    public function destroyItem($siteId, $inventoryId)
+    {
+        abort_unless(auth()->user()->roles->pluck('name')->contains('System Administrator'), 403, 'Only the System Administrator can delete stock.');
+        $stock = ProjectMaterialInventory::forSite($siteId)->with(['boqItem', 'material'])->findOrFail($inventoryId);
+
+        $inTransit = $stock->movements()->get()->contains(fn ($movement) => $movement->isInTransit());
+        if ($inTransit) {
+            return back()->with('error', 'A transfer from this item is still on its way to another site. Confirm or cancel it first.');
+        }
+
+        $name = $stock->boqItem?->description ?? $stock->material?->name ?? 'Item';
+        DB::transaction(function () use ($stock) {
+            $stock->movements()->delete();
+            $stock->delete();
+        });
+        \Log::info('Stock item deleted', ['by' => auth()->id(), 'site_id' => $siteId, 'inventory_id' => $inventoryId, 'item' => $name]);
+
+        return back()->with('success', "{$name} was removed from this site's stock register.");
+    }
+
     private function stockToChange($siteId, $inventoryId): ProjectMaterialInventory
     {
         abort_unless(auth()->user()->can('Manage Stock'), 403);

@@ -192,6 +192,12 @@ class LaborRequest extends Model implements ApprovableModel
         return $this->hasMany(LaborRequestComment::class)->orderBy('created_at')->orderBy('id');
     }
 
+    // Supervisors' and engineers' requests start with their Team Leader
+    public function approvalFlowSteps(): array|\Illuminate\Support\Collection
+    {
+        return \App\Models\Concerns\TeamLeaderApproval::steps(self::getApprovableType(), $this->requested_by ?: auth()->id());
+    }
+
     public function quotes(): HasMany
     {
         return $this->hasMany(LaborRequestQuote::class)->orderBy('amount');

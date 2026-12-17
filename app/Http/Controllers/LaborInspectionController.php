@@ -152,6 +152,11 @@ class LaborInspectionController extends Controller
 
             DB::commit();
 
+            // Procurement review the filled form and request the payment
+            if ($inspection->result === 'pass' && $inspection->paymentPhase) {
+                $inspection->paymentPhase->notifyProcurementToReview($inspection->completion_percentage);
+            }
+
             $this->notify('Inspection created: ' . $inspection->inspection_number, 'Success', 'success');
             return redirect()->route('labor.inspections.index');
 

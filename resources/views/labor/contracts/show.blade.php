@@ -141,8 +141,8 @@
                                     <tbody>
                                         @foreach($contract->workLogs as $log)
                                             <tr>
-                                                <td>{{ $log->log_date->format('Y-m-d') }}</td>
-                                                <td>{{ Str::limit($log->work_done, 50) }}</td>
+                                                <td><a href="{{ route('labor.logs.show', $log->id) }}">{{ $log->log_date->format('Y-m-d') }}</a></td>
+                                                <td><a href="{{ route('labor.logs.show', $log->id) }}" class="text-body">{{ Str::limit($log->work_done, 50) }}</a></td>
                                                 <td>{{ $log->workers_present }}</td>
                                                 <td>{{ $log->progress_percentage }}%</td>
                                                 <td>{{ $log->logger?->name }}</td>
@@ -181,6 +181,8 @@
                                             <th>Completion</th>
                                             <th>Result</th>
                                             <th>Status</th>
+                                            <th>Phase</th>
+                                            <th>Inspector</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -208,6 +210,8 @@
                                                         {{ ucfirst($inspection->status) }}
                                                     </span>
                                                 </td>
+                                                <td>{{ $inspection->paymentPhase?->phase_name ?? '-' }}</td>
+                                                <td>{{ $inspection->inspector?->name }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

@@ -72,8 +72,15 @@
                                             <span class="input-group-text">%</span>
                                         </div>
                                         @if($lastLog)
-                                            <small class="text-muted">Last recorded: {{ $lastLog->progress_percentage }}%</small>
+                                            <small class="text-muted">Last recorded: {{ $lastLog->progress_percentage }}%</small><br>
                                         @endif
+                                        @php $cum = 0; @endphp
+                                        <small class="text-muted">Payment is released as work reaches:
+                                            @foreach($contract->paymentPhases->where('phase_number', '>', 1) as $ph)
+                                                @php $cum = $contract->paymentPhases->where('phase_number', '<=', $ph->phase_number)->sum('percentage'); @endphp
+                                                {{ $ph->phase_name }} at {{ $cum + 0 }}% ({{ number_format($ph->amount, 0) }}){{ !$loop->last ? ',' : '' }}
+                                            @endforeach
+                                        </small>
                                     </div>
                                 </div>
                                 <div class="col-md-6">

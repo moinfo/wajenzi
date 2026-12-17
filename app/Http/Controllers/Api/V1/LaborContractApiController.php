@@ -80,7 +80,7 @@ class LaborContractApiController extends Controller
                     'final_amount' => round($r->final_amount, 2),
                 ]);
 
-            $supervisors = User::whereHas('roles', fn($q) => $q->where('name', 'Site Supervisor'))
+            $supervisors = User::whereHas('roles', fn($q) => $q->whereIn('name', ['Site Supervisor', 'Civil Engineer', 'Service Engineer']))
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']);
 

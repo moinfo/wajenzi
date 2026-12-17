@@ -150,6 +150,13 @@
                                                     class="btn btn-sm btn-info" title="View History">
                                                     <i class="fa fa-history"></i>
                                                 </a>
+                                                @if(auth()->user()->roles->pluck('name')->contains('System Administrator'))
+                                                    <form action="{{ route('stock_register.item.delete', [$site->id, $row['stock']->id]) }}" method="POST" class="d-inline"
+                                                        onsubmit="return confirm('Delete this item and all its movements? This cannot be undone.')">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-sm btn-danger" title="Delete (registered by mistake)"><i class="fa fa-trash"></i></button>
+                                                    </form>
+                                                @endif
                                             </div>
                                         </td>
                                     </tr>
